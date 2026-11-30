@@ -66,6 +66,22 @@
   .catpill{font:inherit;font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:var(--accentSoft);color:var(--accent);border:0;cursor:pointer;margin-right:10px;text-transform:uppercase;white-space:nowrap}
   .catpill.set{background:var(--surface2);color:var(--muted);border:1px dashed var(--line)}
   .catpill:hover{filter:brightness(.96)}
+  .ovcard .seclabel{font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);padding:14px 18px 0}
+  .ovcard .pstrip{display:flex;flex-wrap:wrap;gap:12px 26px;padding:12px 18px 16px;border-bottom:1px solid var(--line)}
+  .pstat{display:flex;align-items:center;gap:9px}
+  .pstat .dot{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+  .pstat .pnm{font-size:13px;color:var(--muted)}
+  .pstat .pmini{width:96px;height:6px;border-radius:20px;background:var(--surface2,#eef2f5);overflow:hidden;flex:none}
+  .pstat .pmini i{display:block;height:100%;border-radius:20px}
+  .pstat .pval{font-size:14px;font-weight:750;font-variant-numeric:tabular-nums}
+  .catrow{display:block;padding:12px 18px;border-top:1px solid var(--line)}
+  .catrow:first-child{border-top:0}
+  .catrow .rhead{display:flex;align-items:baseline;gap:10px}
+  .catrow .catname{flex:1;font-weight:600;font-size:13.5px}
+  .catrow .catamt{font-weight:700;font-size:13.5px;font-variant-numeric:tabular-nums}
+  .sbar{height:8px;border-radius:20px;background:var(--surface2,#eef2f5);overflow:hidden;display:flex;margin-top:7px}
+  .sbar i{display:block;height:100%}
+  .paidline{font-size:12px;color:var(--muted);margin-top:5px}
   .event{display:flex;gap:13px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--surface2);margin-bottom:10px}
   .date{flex:none;width:52px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:6px 0}
   .date .d{font-size:19px;font-weight:750;line-height:1}.date .m{font-size:10px;text-transform:uppercase;color:var(--muted)}
@@ -212,7 +228,7 @@
       <button class="btn go" style="width:100%;margin-top:12px" id="npBtn">Save &amp; continue</button>
     </div>
   </div>
-  <footer>Diesel Family · v1.7 · 30 Nov 2026</footer>
+  <footer>Diesel Family · v1.8 · 30 Nov 2026</footer>
 </div>
 
 <!-- APP -->
@@ -247,7 +263,7 @@
       <section class="view" data-page="themes" id="v-themes"></section>
     </div>
   </div>
-  <footer>Diesel Family · v1.7 · 30 Nov 2026 · built with Claude</footer>
+  <footer>Diesel Family · v1.8 · 30 Nov 2026 · built with Claude</footer>
 </div>
 
 <div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
@@ -824,13 +840,14 @@ async function renderBudget(){
     catMap[c]=(catMap[c]||0)+amt; (catPay[c]=catPay[c]||{})[p]=(catPay[c][p]||0)+amt; perMap[p]=(perMap[p]||0)+amt;});
   const cats=Object.keys(catMap).sort((a,b)=>catMap[b]-catMap[a]), maxCat=Math.max(1,...Object.values(catMap));
   const pers=Object.keys(perMap).sort((a,b)=>perMap[b]-perMap[a]), maxPer=Math.max(1,...Object.values(perMap));
-  const catPanel=cats.length?cats.map(c=>`<div class="prow" style="flex-direction:column;align-items:stretch;gap:6px">
-      <div style="display:flex;gap:10px"><span class="pm-mo" style="flex:1">${esc(c)}</span><span class="pm-mo" style="font-variant-numeric:tabular-nums">${fmtR(catMap[c])}</span></div>
-      <div class="track"><i style="width:${catMap[c]/maxCat*100}%"></i></div>
-      <div class="cap">${Object.keys(catPay[c]).sort((a,b)=>catPay[c][b]-catPay[c][a]).map(p=>esc(p)+" "+fmtR(catPay[c][p])).join("  ·  ")}</div></div>`).join(""):'<div class="prow"><span class="muted">No expenses yet.</span></div>';
-  const perPanel=pers.length?pers.map(p=>`<div class="prow" style="flex-direction:column;align-items:stretch;gap:6px">
-      <div style="display:flex;gap:10px"><span class="pm-mo" style="flex:1">${esc(p)}</span><span class="pm-mo" style="font-variant-numeric:tabular-nums">${fmtR(perMap[p])}</span></div>
-      <div class="track"><i style="width:${perMap[p]/maxPer*100}%"></i></div></div>`).join(""):'<div class="prow"><span class="muted">No expenses yet.</span></div>';
+  const PALETTE=["#0e8c9e","#e0912f","#7b5ea7","#3f9d5a","#c0557a","#2f7fb0"];
+  const payerList=[...new Set(expense.map(x=>x.payer||"—"))].sort();
+  const colorOf=p=>PALETTE[Math.max(0,payerList.indexOf(p))%PALETTE.length];
+  const personStrip=pers.length?pers.map(p=>`<div class="pstat"><span class="dot" style="background:${colorOf(p)}"></span><span class="pnm">${esc(p)}</span><span class="pmini"><i style="width:${Math.max(4,perMap[p]/maxPer*100)}%;background:${colorOf(p)}"></i></span><span class="pval">${fmtR(perMap[p])}</span></div>`).join(""):'<span class="muted" style="font-size:13px">No expenses yet.</span>';
+  const catList=cats.length?cats.map(c=>{const ps=Object.keys(catPay[c]).sort((a,b)=>catPay[c][b]-catPay[c][a]);
+    return `<div class="catrow"><div class="rhead"><span class="catname">${esc(c)}</span><span class="catamt">${fmtR(catMap[c])}</span></div>
+      <div class="sbar">${ps.map(p=>`<i style="width:${catPay[c][p]/maxCat*100}%;background:${colorOf(p)}" title="${esc(p)} ${fmtR(catPay[c][p])}"></i>`).join("")}</div>
+      <div class="paidline">${ps.map(p=>esc(p)+" "+fmtR(catPay[c][p])).join("  ·  ")}</div></div>`;}).join(""):'<div class="catrow"><span class="muted">No expenses yet. Add one below.</span></div>';
   el.innerHTML=`<h2 class="ledgh">Budget Hub <span class="badge soon">${esc(households[myProfile.household_id]||"")}</span></h2>
     <div class="monthnav"><button class="btn sm" id="bmPrev">‹</button><div class="mlabel">${label}</div><button class="btn sm" id="bmNext">›</button></div>
     <div class="grid3" style="margin-bottom:16px">
@@ -838,9 +855,11 @@ async function renderBudget(){
       <div class="lcard"><div class="pad"><div class="lgr-who">Spent</div><div class="amtbig">${fmtR(spent)}</div><div class="track" style="margin-top:8px"><i style="width:${spentPct}%"></i></div></div></div>
       <div class="lcard"><div class="pad"><div class="lgr-who">Left to spend</div><div class="amtbig" style="color:${left<0?'var(--danger)':'var(--ink)'}">${fmtR(left)}</div></div></div>
     </div>
-    <div class="grid" style="margin-bottom:16px">
-      <div class="lcard"><div class="pad" style="padding-bottom:10px"><div class="lgr-nm">Spending by category</div><div class="cap">who paid into each</div></div><div class="plist">${catPanel}</div></div>
-      <div class="lcard"><div class="pad" style="padding-bottom:10px"><div class="lgr-nm">Spent by person</div><div class="cap">total each has paid this month</div></div><div class="plist">${perPanel}</div></div>
+    <div class="lcard ovcard" style="margin-bottom:16px">
+      <div class="seclabel">Spent by person</div>
+      <div class="pstrip">${personStrip}</div>
+      <div class="seclabel">Spending by category · who paid into each</div>
+      <div class="plist">${catList}</div>
     </div>
     <div class="lcard"><div class="pad" style="display:flex;justify-content:space-between;align-items:center"><div class="lgr-nm">Income</div><button class="btn go sm" id="addInc">+ Add income</button></div><div class="plist" id="incList"></div></div>
     <div class="lcard"><div class="pad" style="display:flex;justify-content:space-between;align-items:center"><div class="lgr-nm">Expenses</div><button class="btn go sm" id="addExp">+ Add expense</button></div><div class="plist" id="expList"></div></div>`;
