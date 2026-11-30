@@ -137,6 +137,17 @@
   .tdx:hover{color:var(--danger)}
   .tdbox{width:22px;height:22px;border-radius:7px;border:2px solid var(--muted);background:var(--surface);cursor:pointer;flex:none;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:700;padding:0;line-height:1}
   .tdbox.on{background:var(--accent);border-color:var(--accent)}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .cal .dow{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);text-align:center;padding-bottom:4px;font-weight:600}
+  .cell{min-height:72px;border:1px solid var(--line);border-radius:9px;padding:6px;background:var(--surface)}
+  .cell.empty{background:transparent;border:0}
+  .cell .num{font-size:12px;color:var(--muted)}
+  .cell .ev{font-size:10.5px;margin-top:3px;padding:3px 5px;border-radius:5px;background:var(--accentSoft);color:var(--accent);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+  .cell.big{outline:2px solid var(--accent);outline-offset:-2px}
+  .rsvpsumm{font-size:12.5px;color:var(--muted);margin-top:8px}
+  .rsvpsumm b{color:var(--ink);font-weight:650}
+  .badge.inv{background:#ece0ff;color:#7a4fd0}
+  @media(max-width:600px){.cell{min-height:54px;padding:4px}.cell .ev{font-size:9px}}
   footer{margin-top:22px;text-align:center;font-size:11px;color:var(--muted)}
 </style>
 </head>
@@ -163,7 +174,7 @@
       <button class="btn go" style="width:100%;margin-top:12px" id="npBtn">Save &amp; continue</button>
     </div>
   </div>
-  <footer>Diesel Family · v1.3 · 26 Nov 2026</footer>
+  <footer>Diesel Family · v1.4 · 30 Nov 2026</footer>
 </div>
 
 <!-- APP -->
@@ -196,7 +207,7 @@
       <section class="view" data-page="themes" id="v-themes"></section>
     </div>
   </div>
-  <footer>Diesel Family · v1.3 · 26 Nov 2026 · built with Claude</footer>
+  <footer>Diesel Family · v1.4 · 30 Nov 2026 · built with Claude</footer>
 </div>
 
 <div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
@@ -208,7 +219,8 @@
 <script>
 /* ===================== setup ===================== */
 const CFG = window.DFA_CONFIG || {};
-let sb=null, me=null, myProfile=null, households={};
+let sb=null, me=null, myProfile=null, households={}, allProfiles=[];
+let calView="list", calMonth=new Date(), calEvents=[], rsvpMap={}, inviteMap={};
 const $=id=>document.getElementById(id);
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2600);}
@@ -273,8 +285,8 @@ async function showApp(){
   applyTheme(myProfile.theme||"coastal");
   const {data:hh}=await sb.from("households").select("*");
   (hh||[]).forEach(h=>households[h.id]=h.name);
-  const {data:ppl}=await sb.from("profiles").select("id,full_name");
-  (ppl||[]).forEach(p=>nameCache[p.id]=(p.full_name||"Family").split(" ")[0]);
+  const {data:ppl}=await sb.from("profiles").select("id,full_name,household_id");
+  allProfiles=(ppl||[]).map(p=>{let n=p.full_name||"";if(n.indexOf("@")>-1)n=n.split("@")[0];n=(n.split(/[.\s_]+/)[0]||"Family");n=n.charAt(0).toUpperCase()+n.slice(1);nameCache[p.id]=n;return {id:p.id,name:n,household:households[p.household_id]||""};});
   buildThemes(); switchPage("dashboard");
   loadNotifications(); subscribeAll();
 }
@@ -337,57 +349,99 @@ async function loadDashboard(){
   const {data:evs}=await sb.from("events").select("*").gte("starts_at",new Date().toISOString()).order("starts_at").limit(1);
   const next=evs&&evs[0];
   let evHtml='<div class="cap">No upcoming events yet.</div>';
-  if(next) evHtml=eventCard(next,await myRsvp(next.id),true);
+  rsvpMap={}; inviteMap={};
+  if(next){ await loadEventMeta([next.id]); evHtml=eventCard(next); }
   const {data:todo}=await sb.from("todos").select("id,done").eq("user_id",me.id);
   const open=(todo||[]).filter(t=>!t.done).length;
   $("v-dashboard").innerHTML=`
     <h1>${esc(hi)}, ${esc(name)}</h1><div class="sub">Here's what's shared with you today.</div>
     <div class="grid" style="margin-top:14px">
-      <div class="card wide"><h3>Next on the family calendar <span class="badge">Shared</span></h3>${evHtml}</div>
+      <div class="card wide"><h3>Next up</h3>${evHtml}</div>
       <div class="card"><h3>Your household</h3><div class="cap">${esc(households[myProfile.household_id]||"—")}</div></div>
-      <div class="card"><h3>Your to-dos</h3><div class="cap">${open} open ${open===1?"item":"items"} · opens in the next release</div></div>
+      <div class="card"><h3>Your to-dos</h3><div class="cap">${open} open ${open===1?"item":"items"}</div></div>
     </div>`;
   wireRsvp($("v-dashboard"));
 }
 
 /* ===================== calendar ===================== */
+function scopeOf(ev){ return ev.household_id ? "household" : ((inviteMap[ev.id]&&inviteMap[ev.id].length)?"invite":"shared"); }
+async function loadEventMeta(ids){
+  if(!ids||!ids.length)return;
+  const {data:rs}=await sb.from("rsvps").select("*").in("event_id",ids);
+  (rs||[]).forEach(r=>{(rsvpMap[r.event_id]=rsvpMap[r.event_id]||[]).push(r);});
+  const {data:iv}=await sb.from("event_invites").select("*").in("event_id",ids);
+  (iv||[]).forEach(v=>{(inviteMap[v.event_id]=inviteMap[v.event_id]||[]).push(v.user_id);});
+}
 async function loadCalendar(){
   const {data:evs}=await sb.from("events").select("*").order("starts_at");
-  const list=(evs||[]);
-  let rows=list.length?"":'<div class="empty">No events yet. Add the first one!</div>';
-  for(const ev of list){ rows+=eventCard(ev, await myRsvp(ev.id), ev.household_id==null); }
-  $("v-calendar").innerHTML=`
-    <h2>Calendar <button class="btn go sm" id="addEvBtn" style="float:right">+ Add event</button></h2>
-    <div class="cap" style="margin-bottom:12px">Shared events go to the whole family and everyone can RSVP. Household events stay inside your household.</div>
-    ${rows}`;
+  calEvents=evs||[]; rsvpMap={}; inviteMap={};
+  await loadEventMeta(calEvents.map(e=>e.id));
+  renderCalendar();
+}
+function renderCalendar(){
+  $("v-calendar").innerHTML=`<div class="phead"><h2>Calendar</h2>
+    <div style="display:flex;gap:8px;align-items:center">
+      <div class="seg" id="calToggle"><button data-cv="list" class="${calView==='list'?'on':''}">List</button><button data-cv="month" class="${calView==='month'?'on':''}">Month</button></div>
+      <button class="btn go sm" id="addEvBtn">+ Add event</button></div></div>
+    <div class="cap" style="margin-bottom:12px">Shared events reach everyone; or keep one to your household, or invite just certain people.</div>
+    <div id="calBody"></div>`;
   $("addEvBtn").onclick=openAddEvent;
-  wireRsvp($("v-calendar"));
+  $("calToggle").onclick=e=>{const b=e.target.closest("button");if(!b)return;calView=b.dataset.cv;renderCalendar();};
+  if(calView==='month') renderCalMonth(); else renderCalList();
 }
-function eventCard(ev,mine,shared){
-  const d=new Date(ev.starts_at);
-  const mon=d.toLocaleString('en',{month:'short'});
-  const canDel=(ev.created_by===me.id)||!!myProfile.is_lender;
+function myRsvpOf(id){const r=(rsvpMap[id]||[]).find(x=>x.user_id===me.id);return r&&r.status;}
+function rsvpBits(id){const rs=rsvpMap[id]||[];return {g:rs.filter(r=>r.status==='going').map(r=>nameFor(r.user_id)),c:rs.filter(r=>r.status==='cant').map(r=>nameFor(r.user_id))};}
+function scopeBadge(s){return s==='shared'?'<span class="badge">Shared</span>':s==='household'?'<span class="badge soon">Household</span>':'<span class="badge inv">Invite</span>';}
+function eventCard(ev){
+  const d=new Date(ev.starts_at), mon=d.toLocaleString('en',{month:'short'});
+  const scope=scopeOf(ev), canDel=(ev.created_by===me.id)||!!myProfile.is_lender, mine=myRsvpOf(ev.id), bits=rsvpBits(ev.id);
+  const summ=(bits.g.length||bits.c.length)?`<div class="rsvpsumm">${bits.g.length?'<b>Going:</b> '+esc(bits.g.join(', ')):''}${bits.g.length&&bits.c.length?' &nbsp;·&nbsp; ':''}${bits.c.length?'<b>Can’t:</b> '+esc(bits.c.join(', ')):''}</div>`:'';
+  const inv=scope==='invite'?`<div class="cap" style="margin-top:3px">Invited: ${esc((inviteMap[ev.id]||[]).map(nameFor).join(', '))}</div>`:'';
   return `<div class="event"><div class="date"><div class="d">${d.getDate()}</div><div class="m">${mon}</div></div>
-    <div class="info"><div style="display:flex;align-items:flex-start;gap:8px"><div class="t" style="flex:1">${esc(ev.title)} ${shared?'<span class="badge">Shared</span>':'<span class="badge soon">Household</span>'}</div>${canDel?'<button class="tdx" data-delev="'+ev.id+'" title="Delete event">✕</button>':''}</div>
-      <div class="l">${d.toLocaleString('en',{weekday:'short',hour:'2-digit',minute:'2-digit'})}${ev.location?' · '+esc(ev.location):''}</div>
-      <div class="rsvp" data-ev="${ev.id}">
-        <button class="btn sm go ${mine==='going'?'chosen':''}" data-rsvp="going">I'll be there</button>
-        <button class="btn sm ${mine==='cant'?'chosen':''}" data-rsvp="cant">Can't make it</button>
-        <small data-count></small></div></div></div>`;
+    <div class="info"><div style="display:flex;align-items:flex-start;gap:8px"><div class="t" style="flex:1">${esc(ev.title)} ${scopeBadge(scope)}</div>${canDel?'<button class="tdx" data-delev="'+ev.id+'" title="Delete event">✕</button>':''}</div>
+      <div class="l">${d.toLocaleString('en',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${ev.location?' · '+esc(ev.location):''}</div>${inv}
+      <div class="rsvp" data-ev="${ev.id}"><button class="btn sm go ${mine==='going'?'chosen':''}" data-rsvp="going">I'll be there</button><button class="btn sm ${mine==='cant'?'chosen':''}" data-rsvp="cant">Can't make it</button></div>${summ}</div></div>`;
 }
-async function myRsvp(evId){
-  const {data}=await sb.from("rsvps").select("status").eq("event_id",evId).eq("user_id",me.id).maybeSingle();
-  return data&&data.status;
+function renderCalList(){
+  const body=$("calBody");
+  if(!calEvents.length){ body.innerHTML='<div class="empty">No events yet. Add the first one!</div>'; return; }
+  body.innerHTML=calEvents.map(eventCard).join("");
+  wireRsvp(body);
+}
+function renderCalMonth(){
+  const body=$("calBody");
+  const y=calMonth.getFullYear(), m=calMonth.getMonth();
+  const label=calMonth.toLocaleString('en',{month:'long',year:'numeric'});
+  const startDow=(new Date(y,m,1).getDay()+6)%7, days=new Date(y,m+1,0).getDate();
+  const byDay={}; calEvents.forEach(e=>{const d=new Date(e.starts_at); if(d.getFullYear()===y&&d.getMonth()===m)(byDay[d.getDate()]=byDay[d.getDate()]||[]).push(e);});
+  let cells=''; for(let i=0;i<startDow;i++)cells+='<div class="cell empty"></div>';
+  const td=new Date();
+  for(let dn=1;dn<=days;dn++){ const evs=byDay[dn]||[]; const isT=(td.getFullYear()===y&&td.getMonth()===m&&td.getDate()===dn);
+    cells+=`<div class="cell${isT?' big':''}"><div class="num">${dn}</div>${evs.map(e=>'<div class="ev" data-evid="'+e.id+'">'+esc(e.title)+'</div>').join('')}</div>`; }
+  body.innerHTML=`<div class="monthnav"><button class="btn sm" id="cmPrev">‹</button><div class="mlabel">${label}</div><button class="btn sm" id="cmNext">›</button></div>
+    <div class="cal">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>'<div class="dow">'+x+'</div>').join('')}${cells}</div>`;
+  $("cmPrev").onclick=()=>{calMonth=new Date(y,m-1,1);renderCalendar();};
+  $("cmNext").onclick=()=>{calMonth=new Date(y,m+1,1);renderCalendar();};
+  body.querySelectorAll("[data-evid]").forEach(x=>x.onclick=()=>openEventDetail(x.dataset.evid));
+}
+function openEventDetail(id){
+  const ev=calEvents.find(e=>e.id===id); if(!ev)return;
+  const d=new Date(ev.starts_at), bits=rsvpBits(id), mine=myRsvpOf(id), scope=scopeOf(ev), canDel=(ev.created_by===me.id)||!!myProfile.is_lender;
+  $("modalBox").innerHTML=`<h2 style="margin-bottom:2px">${esc(ev.title)}</h2><div class="cap">${scopeBadge(scope)} · ${d.toLocaleString('en',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}${ev.location?' · '+esc(ev.location):''}</div>
+    ${scope==='invite'?'<div class="cap" style="margin-top:6px">Invited: '+esc((inviteMap[id]||[]).map(nameFor).join(', '))+'</div>':''}
+    <div class="rsvp" data-ev="${id}" style="margin-top:12px"><button class="btn sm go ${mine==='going'?'chosen':''}" data-rsvp="going">I'll be there</button><button class="btn sm ${mine==='cant'?'chosen':''}" data-rsvp="cant">Can't make it</button></div>
+    ${(bits.g.length||bits.c.length)?'<div class="rsvpsumm" style="margin-top:10px">'+(bits.g.length?'<b>Going:</b> '+esc(bits.g.join(', ')):'')+(bits.g.length&&bits.c.length?'<br>':'')+(bits.c.length?'<b>Can’t:</b> '+esc(bits.c.join(', ')):'')+'</div>':''}
+    <div style="display:flex;gap:8px;margin-top:16px">${canDel?'<button class="btn danger" id="edDel">Delete</button>':''}<button class="btn" id="edClose" style="flex:1">Close</button></div>`;
+  $("modal").classList.add("on");
+  $("edClose").onclick=()=>$("modal").classList.remove("on");
+  if(canDel)$("edDel").onclick=async()=>{ if(!confirm("Delete this event?"))return; await sb.from("events").delete().eq("id",id); $("modal").classList.remove("on"); toast("Event deleted"); loadCalendar(); };
+  $("modalBox").querySelectorAll("[data-rsvp]").forEach(b=>b.onclick=async()=>{ await sb.from("rsvps").upsert({event_id:id,user_id:me.id,status:b.dataset.rsvp,responded_at:new Date().toISOString()},{onConflict:"event_id,user_id"}); await loadCalendar(); openEventDetail(id); });
 }
 function wireRsvp(root){
-  root.querySelectorAll(".rsvp").forEach(async box=>{
-    const evId=box.dataset.ev;
-    box.querySelectorAll("[data-rsvp]").forEach(b=>b.onclick=async()=>{
-      await sb.from("rsvps").upsert({event_id:evId,user_id:me.id,status:b.dataset.rsvp,responded_at:new Date().toISOString()},{onConflict:"event_id,user_id"});
-      box.querySelectorAll("[data-rsvp]").forEach(x=>x.classList.toggle("chosen",x===b));
-      refreshCount(box,evId);
-    });
-    refreshCount(box,evId);
+  root.querySelectorAll("[data-rsvp]").forEach(b=>b.onclick=async()=>{
+    const box=b.closest(".rsvp"); const evId=box.dataset.ev;
+    await sb.from("rsvps").upsert({event_id:evId,user_id:me.id,status:b.dataset.rsvp,responded_at:new Date().toISOString()},{onConflict:"event_id,user_id"});
+    if($("v-calendar").classList.contains("on"))loadCalendar(); else loadDashboard();
   });
   root.querySelectorAll("[data-delev]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Delete this event?"))return;
@@ -396,40 +450,41 @@ function wireRsvp(root){
     if($("v-calendar").classList.contains("on"))loadCalendar(); else loadDashboard();
   });
 }
-async function refreshCount(box,evId){
-  const {data}=await sb.from("rsvps").select("status").eq("event_id",evId);
-  const g=(data||[]).filter(r=>r.status==='going').length, c=(data||[]).filter(r=>r.status==='cant').length;
-  const el=box.querySelector("[data-count]"); if(el)el.textContent=`${g} going · ${c} can't`;
-}
 function openAddEvent(){
   const hh=households[myProfile.household_id]||"my household";
+  const others=allProfiles.filter(p=>p.id!==me.id);
   $("modalBox").innerHTML=`<h2>Add an event</h2>
     <label class="fld">Title</label><input id="evTitle" placeholder="Christmas Lunch">
     <label class="fld">Date &amp; time</label><input id="evWhen" type="datetime-local">
     <label class="fld">Where (optional)</label><input id="evWhere">
-    <label class="fld">Who sees it</label>
+    <label class="fld">Who's it for?</label>
     <select id="evScope" style="width:100%;font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface2);color:var(--ink)">
       <option value="shared">Whole family (shared)</option>
-      <option value="household">Just ${esc(hh)}</option></select>
+      <option value="household">Just ${esc(hh)}</option>
+      <option value="invite">Invite specific people…</option></select>
+    <div id="evPeople" style="display:none;margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;max-height:190px;overflow:auto">
+      ${others.map(p=>`<label style="display:flex;gap:9px;align-items:center;padding:5px 0;font-size:13.5px;cursor:pointer"><input type="checkbox" class="evp" value="${p.id}"> ${esc(p.name)}${p.household?' <span class="cap">· '+esc(p.household)+'</span>':''}</label>`).join('')||'<span class="muted">No one else to invite yet.</span>'}
+    </div>
     <div class="err" id="evErr"></div>
-    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn go" id="evSave">Add &amp; invite</button><button class="btn" id="evCancel">Cancel</button></div>`;
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn go" id="evSave">Add</button><button class="btn" id="evCancel">Cancel</button></div>`;
   $("modal").classList.add("on");
+  $("evScope").onchange=()=>{ $("evPeople").style.display=$("evScope").value==='invite'?'block':'none'; };
   $("evCancel").onclick=()=>$("modal").classList.remove("on");
   $("evSave").onclick=async()=>{
     const title=$("evTitle").value.trim(), when=$("evWhen").value;
     if(!title||!when){$("evErr").textContent="Give it a title and a date.";return;}
-    const btn=$("evSave"); if(btn.disabled)return; btn.disabled=true;
     const scope=$("evScope").value;
-    const row={title,starts_at:new Date(when).toISOString(),location:$("evWhere").value.trim()||null,created_by:me.id,
-      household_id: scope==="household"?myProfile.household_id:null};
-    const {error}=await sb.from("events").insert(row);
+    let picked=[]; if(scope==='invite'){ picked=[...document.querySelectorAll('.evp:checked')].map(c=>c.value); if(!picked.length){$("evErr").textContent="Pick at least one person to invite.";return;} }
+    const btn=$("evSave"); if(btn.disabled)return; btn.disabled=true;
+    const row={title,starts_at:new Date(when).toISOString(),location:$("evWhere").value.trim()||null,created_by:me.id,household_id: scope==='household'?myProfile.household_id:null};
+    const {data:ins,error}=await sb.from("events").insert(row).select().single();
     if(error){$("evErr").textContent=error.message;btn.disabled=false;return;}
-    if(scope==="shared"){ await inviteFamily(title); }
+    if(scope==='invite'){ await sb.from("event_invites").insert(picked.map(uid=>({event_id:ins.id,user_id:uid}))); await sb.from("notifications").insert(picked.map(uid=>({user_id:uid,kind:'invite',body:`You're invited: ${title}`,link:'calendar'}))); }
+    else if(scope==='shared'){ await inviteFamily(title); }
     $("modal").classList.remove("on"); toast("Event added"); loadCalendar();
   };
 }
 async function inviteFamily(title){
-  // in-app invite to everyone (email invites are added in the next step via the Edge Function)
   const {data:ppl}=await sb.from("profiles").select("id").neq("id",me.id);
   const rows=(ppl||[]).map(p=>({user_id:p.id,kind:"invite",body:`You're invited: ${title}`,link:"calendar"}));
   if(rows.length) await sb.from("notifications").insert(rows);
@@ -611,11 +666,15 @@ async function loadTodos(){
   $("tdInput").onkeydown=e=>{if(e.key==="Enter")addTodo();};
   renderTodos();
 }
+function todoRow(t){return `<div class="prow"><button class="tdbox${t.done?' on':''}" data-tog="${t.id}" title="Mark complete">${t.done?'✓':''}</button><span class="${t.done?'done':''}" style="font-size:14px;flex:1">${esc(t.title)}</span><button class="tdx" data-del="${t.id}" title="Delete">✕</button></div>`;}
 async function renderTodos(){
-  const {data}=await sb.from("todos").select("*").eq("user_id",me.id).order("done").order("created_at",{ascending:false});
+  const {data}=await sb.from("todos").select("*").eq("user_id",me.id).order("created_at",{ascending:false});
   const list=data||[]; const box=$("tdList"); if(!box)return;
   if(!list.length){ box.innerHTML='<div class="prow"><span class="muted">Nothing yet — add your first to-do above.</span></div>'; return; }
-  box.innerHTML=list.map(t=>`<div class="prow"><button class="tdbox${t.done?' on':''}" data-tog="${t.id}" title="Mark complete">${t.done?'✓':''}</button><span class="${t.done?'done':''}" style="font-size:14px;flex:1">${esc(t.title)}</span><button class="tdx" data-del="${t.id}" title="Delete">✕</button></div>`).join("");
+  const open=list.filter(t=>!t.done), done=list.filter(t=>t.done);
+  let h=open.length?open.map(todoRow).join(""):'<div class="prow"><span class="muted">All done! 🎉</span></div>';
+  if(done.length) h+='<div class="psec">Completed ('+done.length+')</div>'+done.map(todoRow).join("");
+  box.innerHTML=h;
   box.querySelectorAll("[data-tog]").forEach(c=>c.onclick=async()=>{const done=!c.classList.contains("on");await sb.from("todos").update({done}).eq("id",c.dataset.tog);renderTodos();});
   box.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{await sb.from("todos").delete().eq("id",b.dataset.del);renderTodos();});
 }
