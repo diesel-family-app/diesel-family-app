@@ -62,6 +62,7 @@
   input,textarea{font:inherit;background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:9px 11px;color:var(--ink);width:100%}
   input:focus,textarea:focus{outline:none;border-color:var(--accent)}
   label.fld{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px;font-weight:600}
+  .selfld{width:100%;font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface2);color:var(--ink)}
   .event{display:flex;gap:13px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--surface2);margin-bottom:10px}
   .date{flex:none;width:52px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:6px 0}
   .date .d{font-size:19px;font-weight:750;line-height:1}.date .m{font-size:10px;text-transform:uppercase;color:var(--muted)}
@@ -208,7 +209,7 @@
       <button class="btn go" style="width:100%;margin-top:12px" id="npBtn">Save &amp; continue</button>
     </div>
   </div>
-  <footer>Diesel Family · v1.5 · 30 Nov 2026</footer>
+  <footer>Diesel Family · v1.6 · 30 Nov 2026</footer>
 </div>
 
 <!-- APP -->
@@ -243,7 +244,7 @@
       <section class="view" data-page="themes" id="v-themes"></section>
     </div>
   </div>
-  <footer>Diesel Family · v1.5 · 30 Nov 2026 · built with Claude</footer>
+  <footer>Diesel Family · v1.6 · 30 Nov 2026 · built with Claude</footer>
 </div>
 
 <div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
@@ -815,12 +816,28 @@ async function renderBudget(){
   const income=list.filter(x=>x.kind==="income"), expense=list.filter(x=>x.kind==="expense");
   const inc=income.reduce((a,x)=>a+Number(x.amount),0), spent=expense.reduce((a,x)=>a+Number(x.amount),0), left=inc-spent;
   const spentPct=inc>0?Math.min(100,spent/inc*100):0;
+  const catMap={},catPay={},perMap={};
+  expense.forEach(x=>{const c=x.category||"Uncategorised",p=x.payer||"—",amt=Number(x.amount);
+    catMap[c]=(catMap[c]||0)+amt; (catPay[c]=catPay[c]||{})[p]=(catPay[c][p]||0)+amt; perMap[p]=(perMap[p]||0)+amt;});
+  const cats=Object.keys(catMap).sort((a,b)=>catMap[b]-catMap[a]), maxCat=Math.max(1,...Object.values(catMap));
+  const pers=Object.keys(perMap).sort((a,b)=>perMap[b]-perMap[a]), maxPer=Math.max(1,...Object.values(perMap));
+  const catPanel=cats.length?cats.map(c=>`<div class="prow" style="flex-direction:column;align-items:stretch;gap:6px">
+      <div style="display:flex;gap:10px"><span class="pm-mo" style="flex:1">${esc(c)}</span><span class="pm-mo" style="font-variant-numeric:tabular-nums">${fmtR(catMap[c])}</span></div>
+      <div class="track"><i style="width:${catMap[c]/maxCat*100}%"></i></div>
+      <div class="cap">${Object.keys(catPay[c]).sort((a,b)=>catPay[c][b]-catPay[c][a]).map(p=>esc(p)+" "+fmtR(catPay[c][p])).join("  ·  ")}</div></div>`).join(""):'<div class="prow"><span class="muted">No expenses yet.</span></div>';
+  const perPanel=pers.length?pers.map(p=>`<div class="prow" style="flex-direction:column;align-items:stretch;gap:6px">
+      <div style="display:flex;gap:10px"><span class="pm-mo" style="flex:1">${esc(p)}</span><span class="pm-mo" style="font-variant-numeric:tabular-nums">${fmtR(perMap[p])}</span></div>
+      <div class="track"><i style="width:${perMap[p]/maxPer*100}%"></i></div></div>`).join(""):'<div class="prow"><span class="muted">No expenses yet.</span></div>';
   el.innerHTML=`<h2 class="ledgh">Budget Hub <span class="badge soon">${esc(households[myProfile.household_id]||"")}</span></h2>
     <div class="monthnav"><button class="btn sm" id="bmPrev">‹</button><div class="mlabel">${label}</div><button class="btn sm" id="bmNext">›</button></div>
     <div class="grid3" style="margin-bottom:16px">
       <div class="lcard"><div class="pad"><div class="lgr-who">Income</div><div class="amtbig" style="color:var(--good)">${fmtR(inc)}</div></div></div>
       <div class="lcard"><div class="pad"><div class="lgr-who">Spent</div><div class="amtbig">${fmtR(spent)}</div><div class="track" style="margin-top:8px"><i style="width:${spentPct}%"></i></div></div></div>
       <div class="lcard"><div class="pad"><div class="lgr-who">Left to spend</div><div class="amtbig" style="color:${left<0?'var(--danger)':'var(--ink)'}">${fmtR(left)}</div></div></div>
+    </div>
+    <div class="grid" style="margin-bottom:16px">
+      <div class="lcard"><div class="pad" style="padding-bottom:10px"><div class="lgr-nm">Spending by category</div><div class="cap">who paid into each</div></div><div class="plist">${catPanel}</div></div>
+      <div class="lcard"><div class="pad" style="padding-bottom:10px"><div class="lgr-nm">Spent by person</div><div class="cap">total each has paid this month</div></div><div class="plist">${perPanel}</div></div>
     </div>
     <div class="lcard"><div class="pad" style="display:flex;justify-content:space-between;align-items:center"><div class="lgr-nm">Income</div><button class="btn go sm" id="addInc">+ Add income</button></div><div class="plist" id="incList"></div></div>
     <div class="lcard"><div class="pad" style="display:flex;justify-content:space-between;align-items:center"><div class="lgr-nm">Expenses</div><button class="btn go sm" id="addExp">+ Add expense</button></div><div class="plist" id="expList"></div></div>`;
@@ -834,22 +851,32 @@ async function renderBudget(){
 function renderEntries(box,items){
   if(!box)return;
   if(!items.length){ box.innerHTML='<div class="prow"><span class="muted">Nothing added yet.</span></div>'; return; }
-  box.innerHTML=items.map(x=>`<div class="prow"><div class="pm-left"><div class="pm-mo">${esc(x.label)}</div>${x.payer?'<div class="pm-amt">'+esc(x.payer)+'</div>':''}</div><span class="spacer"></span><span class="pm-mo" style="font-variant-numeric:tabular-nums">${fmtR(x.amount)}</span><button class="tdx" data-delx="${x.id}" title="Remove">✕</button></div>`).join("");
+  box.innerHTML=items.map(x=>`<div class="prow"><div class="pm-left"><div class="pm-mo">${esc(x.label)}</div>${x.payer?'<div class="pm-amt">'+esc(x.payer)+'</div>':''}</div><span class="spacer"></span>${x.category?'<span class="badge soon" style="margin-right:10px">'+esc(x.category)+'</span>':''}<span class="pm-mo" style="font-variant-numeric:tabular-nums">${fmtR(x.amount)}</span><button class="tdx" data-delx="${x.id}" title="Remove">✕</button></div>`).join("");
   box.querySelectorAll("[data-delx]").forEach(b=>b.onclick=async()=>{await sb.from("budget_entries").delete().eq("id",b.dataset.delx);renderBudget();});
 }
+const BUDGET_CATS=["Groceries","Rent / Bond","Utilities","Phone / Internet","Transport / Fuel","Insurance","Medical","Debt / Credit","Kids","Household","Entertainment","Eating out","Savings","Other"];
+function householdNames(){const hn=households[myProfile.household_id]; const m=allProfiles.filter(p=>p.household===hn).map(p=>p.name); return m.length?m:allProfiles.map(p=>p.name);}
 function openEntry(kind){
-  $("modalBox").innerHTML=`<h2>Add ${kind==="income"?"income":"an expense"}</h2>
-    <label class="fld">What is it?</label><input id="beLabel" placeholder="${kind==="income"?"Salary, side income…":"Groceries, rent, fuel…"}">
-    <label class="fld">Who ${kind==="income"?"earned it":"is paying"}?</label><input id="bePayer" placeholder="Name (optional)">
-    <label class="fld">Amount (R)</label><input id="beAmt" type="number">
+  const isExp=kind==="expense", people=householdNames();
+  const catField=isExp?`<label class="fld">Category</label><select id="beCat" class="selfld">${BUDGET_CATS.map(c=>`<option>${esc(c)}</option>`).join("")}</select>`:"";
+  $("modalBox").innerHTML=`<h2>Add ${isExp?"an expense":"income"}</h2>
+    <label class="fld">What is it?</label><input id="beLabel" placeholder="${isExp?"Groceries at Checkers…":"Salary, side income…"}">
+    ${catField}
+    <label class="fld">Who ${isExp?"is paying":"earned it"}?</label>
+    <select id="bePayerSel" class="selfld">${people.map(n=>`<option>${esc(n)}</option>`).join("")}<option value="__other">Someone else…</option></select>
+    <input id="bePayerOther" style="display:none;margin-top:8px" placeholder="Type a name">
+    <label class="fld">Amount (R)</label><input id="beAmt" type="number" inputmode="decimal">
     <div class="err" id="beErr"></div>
     <div style="display:flex;gap:8px;margin-top:14px"><button class="btn go" id="beSave">Add</button><button class="btn" id="beCancel">Cancel</button></div>`;
   $("modal").classList.add("on");
+  $("bePayerSel").onchange=()=>{$("bePayerOther").style.display=$("bePayerSel").value==="__other"?"block":"none";};
   $("beCancel").onclick=()=>$("modal").classList.remove("on");
   $("beSave").onclick=async()=>{
-    const label=$("beLabel").value.trim(), amt=$("beAmt").value, payer=$("bePayer").value.trim()||null;
+    const label=$("beLabel").value.trim(), amt=$("beAmt").value;
+    let payer=$("bePayerSel").value; if(payer==="__other")payer=$("bePayerOther").value.trim(); payer=payer||null;
+    const category=isExp?$("beCat").value:null;
     if(!label||!amt){$("beErr").textContent="Enter a name and an amount.";return;}
-    const {error}=await sb.from("budget_entries").insert({household_id:myProfile.household_id,period:budgetPeriod,kind,label,payer,amount:amt,created_by:me.id});
+    const {error}=await sb.from("budget_entries").insert({household_id:myProfile.household_id,period:budgetPeriod,kind,label,payer,category,amount:amt,created_by:me.id});
     if(error){$("beErr").textContent=error.message;return;}
     $("modal").classList.remove("on"); toast("Added"); renderBudget();
   };
