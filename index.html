@@ -63,6 +63,9 @@
   input:focus,textarea:focus{outline:none;border-color:var(--accent)}
   label.fld{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px;font-weight:600}
   .selfld{width:100%;font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface2);color:var(--ink)}
+  .catpill{font:inherit;font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:var(--accentSoft);color:var(--accent);border:0;cursor:pointer;margin-right:10px;text-transform:uppercase;white-space:nowrap}
+  .catpill.set{background:var(--surface2);color:var(--muted);border:1px dashed var(--line)}
+  .catpill:hover{filter:brightness(.96)}
   .event{display:flex;gap:13px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--surface2);margin-bottom:10px}
   .date{flex:none;width:52px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:6px 0}
   .date .d{font-size:19px;font-weight:750;line-height:1}.date .m{font-size:10px;text-transform:uppercase;color:var(--muted)}
@@ -209,7 +212,7 @@
       <button class="btn go" style="width:100%;margin-top:12px" id="npBtn">Save &amp; continue</button>
     </div>
   </div>
-  <footer>Diesel Family · v1.6 · 30 Nov 2026</footer>
+  <footer>Diesel Family · v1.7 · 30 Nov 2026</footer>
 </div>
 
 <!-- APP -->
@@ -244,7 +247,7 @@
       <section class="view" data-page="themes" id="v-themes"></section>
     </div>
   </div>
-  <footer>Diesel Family · v1.6 · 30 Nov 2026 · built with Claude</footer>
+  <footer>Diesel Family · v1.7 · 30 Nov 2026 · built with Claude</footer>
 </div>
 
 <div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
@@ -845,14 +848,29 @@ async function renderBudget(){
   $("bmNext").onclick=()=>{const n=new Date(budgetPeriod);n.setMonth(n.getMonth()+1);budgetPeriod=monthKey(n);renderBudget();};
   $("addInc").onclick=()=>openEntry("income");
   $("addExp").onclick=()=>openEntry("expense");
-  renderEntries($("incList"),income);
-  renderEntries($("expList"),expense);
+  renderEntries($("incList"),income,false);
+  renderEntries($("expList"),expense,true);
 }
-function renderEntries(box,items){
+function renderEntries(box,items,isExp){
   if(!box)return;
   if(!items.length){ box.innerHTML='<div class="prow"><span class="muted">Nothing added yet.</span></div>'; return; }
-  box.innerHTML=items.map(x=>`<div class="prow"><div class="pm-left"><div class="pm-mo">${esc(x.label)}</div>${x.payer?'<div class="pm-amt">'+esc(x.payer)+'</div>':''}</div><span class="spacer"></span>${x.category?'<span class="badge soon" style="margin-right:10px">'+esc(x.category)+'</span>':''}<span class="pm-mo" style="font-variant-numeric:tabular-nums">${fmtR(x.amount)}</span><button class="tdx" data-delx="${x.id}" title="Remove">✕</button></div>`).join("");
+  box.innerHTML=items.map(x=>`<div class="prow"><div class="pm-left"><div class="pm-mo">${esc(x.label)}</div>${x.payer?'<div class="pm-amt">'+esc(x.payer)+'</div>':''}</div><span class="spacer"></span>${isExp?`<button class="catpill${x.category&&x.category!=="Uncategorised"?'':' set'}" data-editcat="${x.id}" title="Change category">${x.category&&x.category!=="Uncategorised"?esc(x.category):'+ Category'}</button>`:''}<span class="pm-mo" style="font-variant-numeric:tabular-nums">${fmtR(x.amount)}</span><button class="tdx" data-delx="${x.id}" title="Remove">✕</button></div>`).join("");
+  box.querySelectorAll("[data-editcat]").forEach(b=>b.onclick=()=>{const it=items.find(i=>i.id===b.dataset.editcat);openEditCategory(b.dataset.editcat,it&&it.category);});
   box.querySelectorAll("[data-delx]").forEach(b=>b.onclick=async()=>{await sb.from("budget_entries").delete().eq("id",b.dataset.delx);renderBudget();});
+}
+function openEditCategory(id,cur){
+  $("modalBox").innerHTML=`<h2>Category</h2>
+    <label class="fld">Choose a category</label>
+    <select id="ecCat" class="selfld">${BUDGET_CATS.map(c=>`<option${c===cur?' selected':''}>${esc(c)}</option>`).join("")}</select>
+    <div class="err" id="ecErr"></div>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn go" id="ecSave">Save</button><button class="btn" id="ecCancel">Cancel</button></div>`;
+  $("modal").classList.add("on");
+  $("ecCancel").onclick=()=>$("modal").classList.remove("on");
+  $("ecSave").onclick=async()=>{
+    const {error}=await sb.from("budget_entries").update({category:$("ecCat").value}).eq("id",id);
+    if(error){$("ecErr").textContent=error.message;return;}
+    $("modal").classList.remove("on"); toast("Category updated"); renderBudget();
+  };
 }
 const BUDGET_CATS=["Groceries","Rent / Bond","Utilities","Phone / Internet","Transport / Fuel","Insurance","Medical","Debt / Credit","Kids","Household","Entertainment","Eating out","Savings","Other"];
 function householdNames(){const hn=households[myProfile.household_id]; const m=allProfiles.filter(p=>p.household===hn).map(p=>p.name); return m.length?m:allProfiles.map(p=>p.name);}
