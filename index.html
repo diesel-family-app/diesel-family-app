@@ -148,6 +148,40 @@
   .rsvpsumm b{color:var(--ink);font-weight:650}
   .badge.inv{background:#ece0ff;color:#7a4fd0}
   @media(max-width:600px){.cell{min-height:54px;padding:4px}.cell .ev{font-size:9px}}
+  .cell .ev.hol{background:#eafaf1;color:#1f8a5b;cursor:default}
+  .cell .ev.bd{background:#fdeef5;color:#c0398a;cursor:default}
+  .callegend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:14px}
+  .callegend span{display:inline-flex;align-items:center;gap:6px}
+  .lg{width:12px;height:12px;border-radius:4px;display:inline-block}
+  /* page headers + controls (were unstyled) */
+  .phead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+  .phead h2{margin:0}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .seg button{font:inherit;font-size:12.5px;font-weight:600;border:0;background:var(--surface);color:var(--muted);padding:6px 13px;cursor:pointer}
+  .seg button.on{background:var(--accent);color:var(--accentInk)}
+  .addbar{display:flex;gap:8px;margin-bottom:14px}
+  .track{height:7px;border-radius:20px;background:var(--surface2);overflow:hidden;margin-top:6px}
+  .track i{display:block;height:100%;background:var(--accent);border-radius:20px}
+  .done{text-decoration:line-through;color:var(--muted)}
+  .pill2{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:20px;text-transform:uppercase}
+  .pill2.ok{background:#e3f4ec;color:var(--good)}
+  .pill2.pend{background:#fbf0dd;color:#935c14}
+  /* answered-RSVP collapse */
+  .ansrow{display:none;align-items:center;gap:10px;margin-top:9px;font-size:13px}
+  .rsvpwrap.answered .rsvp{display:none}
+  .rsvpwrap.answered .ansrow{display:flex}
+  .rsvpwrap.answered.editing .rsvp{display:flex}
+  .rsvpwrap.answered.editing .ansrow{display:none}
+  .anstag{display:inline-flex;align-items:center;gap:6px;font-weight:650}
+  .anstag.go{color:var(--good)}.anstag.no{color:var(--danger)}
+  .editlink{font-size:12.5px;color:var(--accent);cursor:pointer;font-weight:600;background:none;border:0;padding:0}
+  .bdbanner{display:flex;align-items:center;gap:12px;background:#fdeef5;border:1px solid #f6d4e6;border-radius:13px;padding:12px 15px;margin:14px 0 2px;flex-wrap:wrap}
+  .bdbanner .bt{font-size:13.5px;color:#9c2f72;font-weight:600;flex:1;min-width:180px}
+  .bdbanner input{max-width:170px}
+  .bdrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+  .bdrow:first-child{border-top:0}
+  .bdrow .bn{flex:1;font-size:14px;font-weight:600}
+  .bdrow input{max-width:170px}
   footer{margin-top:22px;text-align:center;font-size:11px;color:var(--muted)}
 </style>
 </head>
@@ -174,7 +208,7 @@
       <button class="btn go" style="width:100%;margin-top:12px" id="npBtn">Save &amp; continue</button>
     </div>
   </div>
-  <footer>Diesel Family · v1.4 · 30 Nov 2026</footer>
+  <footer>Diesel Family · v1.5 · 30 Nov 2026</footer>
 </div>
 
 <!-- APP -->
@@ -185,6 +219,7 @@
       <nav class="nav" id="nav">
         <a data-page="dashboard" class="act">Dashboard</a>
         <a data-page="calendar">Calendar</a>
+        <a data-page="events">Events</a>
         <a data-page="gallery">Gallery</a>
         <a data-page="ledger">Ledger</a>
         <a data-page="budget">Budget</a>
@@ -200,6 +235,7 @@
     <div class="body">
       <section class="view on" data-page="dashboard" id="v-dashboard"></section>
       <section class="view" data-page="calendar" id="v-calendar"></section>
+      <section class="view" data-page="events" id="v-events"></section>
       <section class="view" data-page="gallery" id="v-gallery"></section>
       <section class="view" data-page="ledger" id="v-ledger"></section>
       <section class="view" data-page="budget" id="v-budget"></section>
@@ -207,7 +243,7 @@
       <section class="view" data-page="themes" id="v-themes"></section>
     </div>
   </div>
-  <footer>Diesel Family · v1.4 · 30 Nov 2026 · built with Claude</footer>
+  <footer>Diesel Family · v1.5 · 30 Nov 2026 · built with Claude</footer>
 </div>
 
 <div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
@@ -285,8 +321,8 @@ async function showApp(){
   applyTheme(myProfile.theme||"coastal");
   const {data:hh}=await sb.from("households").select("*");
   (hh||[]).forEach(h=>households[h.id]=h.name);
-  const {data:ppl}=await sb.from("profiles").select("id,full_name,household_id");
-  allProfiles=(ppl||[]).map(p=>{let n=p.full_name||"";if(n.indexOf("@")>-1)n=n.split("@")[0];n=(n.split(/[.\s_]+/)[0]||"Family");n=n.charAt(0).toUpperCase()+n.slice(1);nameCache[p.id]=n;return {id:p.id,name:n,household:households[p.household_id]||""};});
+  const {data:ppl}=await sb.from("profiles").select("id,full_name,household_id,birthday");
+  allProfiles=(ppl||[]).map(p=>{let n=p.full_name||"";if(n.indexOf("@")>-1)n=n.split("@")[0];n=(n.split(/[.\s_]+/)[0]||"Family");n=n.charAt(0).toUpperCase()+n.slice(1);nameCache[p.id]=n;return {id:p.id,name:n,household:households[p.household_id]||"",birthday:p.birthday||null};});
   buildThemes(); switchPage("dashboard");
   loadNotifications(); subscribeAll();
 }
@@ -297,6 +333,10 @@ function openAccount(){
   $("modalBox").innerHTML=`<h2>Account</h2>
     <label class="fld">Your display name</label><input id="acName" value="${esc(nm)}" placeholder="e.g. Lachlann">
     <div style="margin-top:8px"><button class="btn go" id="acNameSave">Save name</button> <span class="cap" id="acMsg"></span></div>
+    <label class="fld">Your birthday</label><input id="acBday" type="date" value="${esc(myProfile.birthday||"")}">
+    <div style="margin-top:8px"><button class="btn go" id="acBdaySave">Save birthday</button> <span class="cap" id="acBMsg"></span></div>
+    <div class="cap" style="margin-top:4px">Shows on the family calendar every year.</div>
+    ${myProfile.is_lender?'<button class="btn" id="acFamBday" style="width:100%;margin-top:14px">Manage family birthdays</button>':''}
     <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
     <button class="btn" id="acPw" style="width:100%;margin-bottom:8px">Change password</button>
     <button class="btn" id="acOut" style="width:100%;margin-bottom:8px">Sign out</button>
@@ -310,8 +350,42 @@ function openAccount(){
     myProfile.full_name=v; $("meBtn").textContent=initials(cleanName()); $("acMsg").textContent="Saved ✓";
     if($("v-dashboard").classList.contains("on"))loadDashboard();
   };
+  $("acBdaySave").onclick=async()=>{
+    const v=$("acBday").value||null;
+    const {error}=await sb.from("profiles").update({birthday:v}).eq("id",me.id);
+    if(error){$("acBMsg").textContent=error.message;return;}
+    myProfile.birthday=v; const mine=allProfiles.find(p=>p.id===me.id); if(mine)mine.birthday=v;
+    $("acBMsg").textContent="Saved ✓";
+    if($("v-dashboard").classList.contains("on"))loadDashboard();
+    if($("v-calendar").classList.contains("on"))renderCalendar();
+  };
+  if(myProfile.is_lender)$("acFamBday").onclick=openFamilyBirthdays;
   $("acPw").onclick=openChangePassword;
   $("acOut").onclick=async()=>{ $("modal").classList.remove("on"); await sb.auth.signOut(); };
+}
+function openFamilyBirthdays(){
+  const rows=allProfiles.slice().sort((a,b)=>a.name.localeCompare(b.name));
+  $("modalBox").innerHTML=`<h2>Family birthdays</h2>
+    <div class="cap" style="margin-bottom:10px">Set a birthday for anyone — it repeats on the calendar every year.</div>
+    <div style="max-height:52vh;overflow:auto">${rows.map(p=>`<div class="bdrow"><span class="bn">${esc(p.name)}${p.household?' <span class="cap">· '+esc(p.household)+'</span>':''}</span><input type="date" class="fbd" data-uid="${p.id}" value="${esc(p.birthday||"")}"></div>`).join("")}</div>
+    <div class="err" id="fbErr"></div>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn go" id="fbSave">Save all</button><button class="btn" id="fbCancel">Close</button></div>`;
+  $("fbCancel").onclick=()=>$("modal").classList.remove("on");
+  $("fbSave").onclick=async()=>{
+    const btn=$("fbSave"); btn.disabled=true;
+    for(const inp of document.querySelectorAll(".fbd")){
+      const uid=inp.dataset.uid, v=inp.value||null, cur=allProfiles.find(p=>p.id===uid);
+      if(cur && (cur.birthday||null)!==v){
+        const {error}=await sb.from("profiles").update({birthday:v}).eq("id",uid);
+        if(error){$("fbErr").textContent=error.message;btn.disabled=false;return;}
+        cur.birthday=v; if(uid===me.id)myProfile.birthday=v;
+      }
+    }
+    $("modal").classList.remove("on"); toast("Birthdays saved");
+    if($("v-calendar").classList.contains("on"))renderCalendar();
+    if($("v-dashboard").classList.contains("on"))loadDashboard();
+  };
+  $("modal").classList.add("on");
 }
 function openChangePassword(){
   $("modalBox").innerHTML=`<h2>Change password</h2><label class="fld">New password</label><input id="cpPass" type="password" autocomplete="new-password"><label class="fld">Repeat new password</label><input id="cpPass2" type="password" autocomplete="new-password"><div class="err" id="cpErr"></div><div style="display:flex;gap:8px;margin-top:14px"><button class="btn go" id="cpSave">Save</button><button class="btn" id="cpCancel">Cancel</button></div>`;
@@ -332,6 +406,7 @@ function switchPage(pg){
   document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.dataset.page===pg));
   if(pg==="dashboard")loadDashboard();
   if(pg==="calendar")loadCalendar();
+  if(pg==="events")loadEvents();
   if(pg==="gallery")loadGallery();
   if(pg==="ledger")loadLedger();
   if(pg==="budget")loadBudget();
@@ -351,19 +426,27 @@ async function loadDashboard(){
   let evHtml='<div class="cap">No upcoming events yet.</div>';
   rsvpMap={}; inviteMap={};
   if(next){ await loadEventMeta([next.id]); evHtml=eventCard(next); }
-  const {data:todo}=await sb.from("todos").select("id,done").eq("user_id",me.id);
-  const open=(todo||[]).filter(t=>!t.done).length;
+  const {data:todo}=await sb.from("todos").select("*").eq("user_id",me.id).order("created_at",{ascending:false});
+  const openT=(todo||[]).filter(t=>!t.done);
+  const todoHtml=openT.length
+    ? openT.slice(0,6).map(t=>`<div class="prow" style="padding:8px 0;border-top:0"><button class="tdbox" data-dtog="${t.id}" title="Mark complete"></button><span style="font-size:13.5px;flex:1">${esc(t.title)}</span></div>`).join("")+(openT.length>6?`<div class="cap" style="margin-top:6px">+${openT.length-6} more on the To-dos tab</div>`:"")
+    : '<div class="cap">Nothing open — you’re all clear. 🎉</div>';
+  const bdBanner = !myProfile.birthday
+    ? `<div class="bdbanner"><span class="bt">🎂 Add your birthday so it shows on the family calendar every year.</span><input id="dbBday" type="date"><button class="btn go sm" id="dbBdaySave">Save</button></div>` : '';
   $("v-dashboard").innerHTML=`
     <h1>${esc(hi)}, ${esc(name)}</h1><div class="sub">Here's what's shared with you today.</div>
+    ${bdBanner}
     <div class="grid" style="margin-top:14px">
       <div class="card wide"><h3>Next up</h3>${evHtml}</div>
       <div class="card"><h3>Your household</h3><div class="cap">${esc(households[myProfile.household_id]||"—")}</div></div>
-      <div class="card"><h3>Your to-dos</h3><div class="cap">${open} open ${open===1?"item":"items"}</div></div>
+      <div class="card"><h3>Your to-dos <span class="cap" style="font-weight:400">· ${openT.length} open</span></h3>${todoHtml}</div>
     </div>`;
   wireRsvp($("v-dashboard"));
+  $("v-dashboard").querySelectorAll("[data-dtog]").forEach(c=>c.onclick=async()=>{ await sb.from("todos").update({done:true}).eq("id",c.dataset.dtog); loadDashboard(); });
+  if($("dbBdaySave"))$("dbBdaySave").onclick=async()=>{ const v=$("dbBday").value; if(!v)return; await sb.from("profiles").update({birthday:v}).eq("id",me.id); myProfile.birthday=v; const mine=allProfiles.find(p=>p.id===me.id); if(mine)mine.birthday=v; toast("Birthday saved 🎂"); loadDashboard(); };
 }
 
-/* ===================== calendar ===================== */
+/* ===================== shared event loading ===================== */
 function scopeOf(ev){ return ev.household_id ? "household" : ((inviteMap[ev.id]&&inviteMap[ev.id].length)?"invite":"shared"); }
 async function loadEventMeta(ids){
   if(!ids||!ids.length)return;
@@ -372,22 +455,57 @@ async function loadEventMeta(ids){
   const {data:iv}=await sb.from("event_invites").select("*").in("event_id",ids);
   (iv||[]).forEach(v=>{(inviteMap[v.event_id]=inviteMap[v.event_id]||[]).push(v.user_id);});
 }
-async function loadCalendar(){
+async function fetchEvents(){
   const {data:evs}=await sb.from("events").select("*").order("starts_at");
   calEvents=evs||[]; rsvpMap={}; inviteMap={};
   await loadEventMeta(calEvents.map(e=>e.id));
-  renderCalendar();
 }
+function refreshEventViews(){
+  if($("v-calendar").classList.contains("on"))loadCalendar();
+  else if($("v-events").classList.contains("on"))loadEvents();
+  else if($("v-dashboard").classList.contains("on"))loadDashboard();
+}
+
+/* ===================== South African public holidays ===================== */
+function easter(Y){ // Meeus/Jones/Butcher
+  const a=Y%19,b=Math.floor(Y/100),c=Y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,mo=Math.floor((a+11*h+22*l)/451);
+  return {m:Math.floor((h+l-7*mo+114)/31)-1, d:((h+l-7*mo+114)%31)+1};
+}
+function saHolidays(y){
+  const base=[[0,1,"New Year’s Day"],[2,21,"Human Rights Day"],[3,27,"Freedom Day"],[4,1,"Workers’ Day"],[5,16,"Youth Day"],[7,9,"National Women’s Day"],[8,24,"Heritage Day"],[11,16,"Day of Reconciliation"],[11,25,"Christmas Day"],[11,26,"Day of Goodwill"]];
+  const out=[];
+  base.forEach(([m,d,n])=>{ out.push({m,d,name:n}); if(new Date(y,m,d).getDay()===0){const o=new Date(y,m,d+1);out.push({m:o.getMonth(),d:o.getDate(),name:n+" (observed)"});} });
+  const e=easter(y), gf=new Date(y,e.m,e.d-2), fd=new Date(y,e.m,e.d+1);
+  out.push({m:gf.getMonth(),d:gf.getDate(),name:"Good Friday"});
+  out.push({m:fd.getMonth(),d:fd.getDate(),name:"Family Day"});
+  return out;
+}
+
+/* ===================== calendar page (month view) ===================== */
+async function loadCalendar(){ await fetchEvents(); renderCalendar(); }
 function renderCalendar(){
-  $("v-calendar").innerHTML=`<div class="phead"><h2>Calendar</h2>
-    <div style="display:flex;gap:8px;align-items:center">
-      <div class="seg" id="calToggle"><button data-cv="list" class="${calView==='list'?'on':''}">List</button><button data-cv="month" class="${calView==='month'?'on':''}">Month</button></div>
-      <button class="btn go sm" id="addEvBtn">+ Add event</button></div></div>
-    <div class="cap" style="margin-bottom:12px">Shared events reach everyone; or keep one to your household, or invite just certain people.</div>
+  $("v-calendar").innerHTML=`<div class="phead"><h2>Calendar</h2></div>
+    <div class="cap" style="margin-bottom:12px">Everyone’s events, birthdays and South African public holidays. Tap an event to reply — add or manage events on the <b>Events</b> tab.</div>
     <div id="calBody"></div>`;
+  renderCalMonth();
+}
+
+/* ===================== events page (RSVP list) ===================== */
+async function loadEvents(){ await fetchEvents(); renderEvents(); }
+function renderEvents(){
+  const open=calEvents.filter(e=>!myRsvpOf(e.id)), done=calEvents.filter(e=>myRsvpOf(e.id));
+  let body="";
+  if(!calEvents.length){ body='<div class="empty">No events yet. Add the first one!</div>'; }
+  else {
+    body+= open.length ? '<div class="psec" style="padding:4px 0 2px">Needs your reply ('+open.length+')</div>'+open.map(eventCard).join("")
+                       : '<div class="cap" style="margin:6px 0 2px">You’re all caught up — nothing waiting for a reply. 🎉</div>';
+    if(done.length) body+='<div class="psec" style="padding:14px 0 2px">Replied ('+done.length+')</div>'+done.map(eventCard).join("");
+  }
+  $("v-events").innerHTML=`<div class="phead"><h2>Events</h2><button class="btn go sm" id="addEvBtn">+ Add event</button></div>
+    <div class="cap" style="margin-bottom:12px">Shared events reach everyone; or keep one to your household, or invite just certain people.</div>
+    <div id="evBody">${body}</div>`;
   $("addEvBtn").onclick=openAddEvent;
-  $("calToggle").onclick=e=>{const b=e.target.closest("button");if(!b)return;calView=b.dataset.cv;renderCalendar();};
-  if(calView==='month') renderCalMonth(); else renderCalList();
+  wireRsvp($("evBody"));
 }
 function myRsvpOf(id){const r=(rsvpMap[id]||[]).find(x=>x.user_id===me.id);return r&&r.status;}
 function rsvpBits(id){const rs=rsvpMap[id]||[];return {g:rs.filter(r=>r.status==='going').map(r=>nameFor(r.user_id)),c:rs.filter(r=>r.status==='cant').map(r=>nameFor(r.user_id))};}
@@ -397,29 +515,28 @@ function eventCard(ev){
   const scope=scopeOf(ev), canDel=(ev.created_by===me.id)||!!myProfile.is_lender, mine=myRsvpOf(ev.id), bits=rsvpBits(ev.id);
   const summ=(bits.g.length||bits.c.length)?`<div class="rsvpsumm">${bits.g.length?'<b>Going:</b> '+esc(bits.g.join(', ')):''}${bits.g.length&&bits.c.length?' &nbsp;·&nbsp; ':''}${bits.c.length?'<b>Can’t:</b> '+esc(bits.c.join(', ')):''}</div>`:'';
   const inv=scope==='invite'?`<div class="cap" style="margin-top:3px">Invited: ${esc((inviteMap[ev.id]||[]).map(nameFor).join(', '))}</div>`:'';
+  const ans=mine?`<div class="ansrow"><span class="anstag ${mine==='going'?'go':'no'}">${mine==='going'?'✓ You’re going':'✗ You can’t make it'}</span><button class="editlink" data-editrsvp>Edit</button></div>`:'';
   return `<div class="event"><div class="date"><div class="d">${d.getDate()}</div><div class="m">${mon}</div></div>
     <div class="info"><div style="display:flex;align-items:flex-start;gap:8px"><div class="t" style="flex:1">${esc(ev.title)} ${scopeBadge(scope)}</div>${canDel?'<button class="tdx" data-delev="'+ev.id+'" title="Delete event">✕</button>':''}</div>
       <div class="l">${d.toLocaleString('en',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${ev.location?' · '+esc(ev.location):''}</div>${inv}
-      <div class="rsvp" data-ev="${ev.id}"><button class="btn sm go ${mine==='going'?'chosen':''}" data-rsvp="going">I'll be there</button><button class="btn sm ${mine==='cant'?'chosen':''}" data-rsvp="cant">Can't make it</button></div>${summ}</div></div>`;
-}
-function renderCalList(){
-  const body=$("calBody");
-  if(!calEvents.length){ body.innerHTML='<div class="empty">No events yet. Add the first one!</div>'; return; }
-  body.innerHTML=calEvents.map(eventCard).join("");
-  wireRsvp(body);
+      <div class="rsvpwrap${mine?' answered':''}" data-ev="${ev.id}">${ans}<div class="rsvp" data-ev="${ev.id}"><button class="btn sm go ${mine==='going'?'chosen':''}" data-rsvp="going">I'll be there</button><button class="btn sm ${mine==='cant'?'chosen':''}" data-rsvp="cant">Can't make it</button></div></div>${summ}</div></div>`;
 }
 function renderCalMonth(){
   const body=$("calBody");
   const y=calMonth.getFullYear(), m=calMonth.getMonth();
   const label=calMonth.toLocaleString('en',{month:'long',year:'numeric'});
   const startDow=(new Date(y,m,1).getDay()+6)%7, days=new Date(y,m+1,0).getDate();
-  const byDay={}; calEvents.forEach(e=>{const d=new Date(e.starts_at); if(d.getFullYear()===y&&d.getMonth()===m)(byDay[d.getDate()]=byDay[d.getDate()]||[]).push(e);});
+  const byDay={}; const add=(day,html)=>{(byDay[day]=byDay[day]||[]).push(html);};
+  calEvents.forEach(e=>{const d=new Date(e.starts_at); if(d.getFullYear()===y&&d.getMonth()===m)add(d.getDate(),'<div class="ev" data-evid="'+e.id+'" title="'+esc(e.title)+'">'+esc(e.title)+'</div>');});
+  allProfiles.forEach(p=>{ if(!p.birthday)return; const pr=String(p.birthday).split("-"); if(+pr[1]-1===m)add(+pr[2],'<div class="ev bd" title="'+esc(p.name)+'’s birthday">🎂 '+esc(p.name)+'</div>'); });
+  saHolidays(y).filter(h=>h.m===m).forEach(h=>add(h.d,'<div class="ev hol" title="'+esc(h.name)+'">'+esc(h.name)+'</div>'));
   let cells=''; for(let i=0;i<startDow;i++)cells+='<div class="cell empty"></div>';
   const td=new Date();
-  for(let dn=1;dn<=days;dn++){ const evs=byDay[dn]||[]; const isT=(td.getFullYear()===y&&td.getMonth()===m&&td.getDate()===dn);
-    cells+=`<div class="cell${isT?' big':''}"><div class="num">${dn}</div>${evs.map(e=>'<div class="ev" data-evid="'+e.id+'">'+esc(e.title)+'</div>').join('')}</div>`; }
+  for(let dn=1;dn<=days;dn++){ const isT=(td.getFullYear()===y&&td.getMonth()===m&&td.getDate()===dn);
+    cells+=`<div class="cell${isT?' big':''}"><div class="num">${dn}</div>${(byDay[dn]||[]).join('')}</div>`; }
   body.innerHTML=`<div class="monthnav"><button class="btn sm" id="cmPrev">‹</button><div class="mlabel">${label}</div><button class="btn sm" id="cmNext">›</button></div>
-    <div class="cal">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>'<div class="dow">'+x+'</div>').join('')}${cells}</div>`;
+    <div class="cal">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>'<div class="dow">'+x+'</div>').join('')}${cells}</div>
+    <div class="callegend"><span><i class="lg" style="background:var(--accentSoft)"></i> Event</span><span><i class="lg" style="background:#fdeef5"></i> 🎂 Birthday</span><span><i class="lg" style="background:#eafaf1"></i> SA public holiday</span></div>`;
   $("cmPrev").onclick=()=>{calMonth=new Date(y,m-1,1);renderCalendar();};
   $("cmNext").onclick=()=>{calMonth=new Date(y,m+1,1);renderCalendar();};
   body.querySelectorAll("[data-evid]").forEach(x=>x.onclick=()=>openEventDetail(x.dataset.evid));
@@ -427,27 +544,29 @@ function renderCalMonth(){
 function openEventDetail(id){
   const ev=calEvents.find(e=>e.id===id); if(!ev)return;
   const d=new Date(ev.starts_at), bits=rsvpBits(id), mine=myRsvpOf(id), scope=scopeOf(ev), canDel=(ev.created_by===me.id)||!!myProfile.is_lender;
+  const ans=mine?`<div class="ansrow"><span class="anstag ${mine==='going'?'go':'no'}">${mine==='going'?'✓ You’re going':'✗ You can’t make it'}</span><button class="editlink" data-editrsvp>Edit</button></div>`:'';
   $("modalBox").innerHTML=`<h2 style="margin-bottom:2px">${esc(ev.title)}</h2><div class="cap">${scopeBadge(scope)} · ${d.toLocaleString('en',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}${ev.location?' · '+esc(ev.location):''}</div>
     ${scope==='invite'?'<div class="cap" style="margin-top:6px">Invited: '+esc((inviteMap[id]||[]).map(nameFor).join(', '))+'</div>':''}
-    <div class="rsvp" data-ev="${id}" style="margin-top:12px"><button class="btn sm go ${mine==='going'?'chosen':''}" data-rsvp="going">I'll be there</button><button class="btn sm ${mine==='cant'?'chosen':''}" data-rsvp="cant">Can't make it</button></div>
+    <div class="rsvpwrap${mine?' answered':''}" data-ev="${id}" style="margin-top:12px">${ans}<div class="rsvp" data-ev="${id}"><button class="btn sm go ${mine==='going'?'chosen':''}" data-rsvp="going">I'll be there</button><button class="btn sm ${mine==='cant'?'chosen':''}" data-rsvp="cant">Can't make it</button></div></div>
     ${(bits.g.length||bits.c.length)?'<div class="rsvpsumm" style="margin-top:10px">'+(bits.g.length?'<b>Going:</b> '+esc(bits.g.join(', ')):'')+(bits.g.length&&bits.c.length?'<br>':'')+(bits.c.length?'<b>Can’t:</b> '+esc(bits.c.join(', ')):'')+'</div>':''}
     <div style="display:flex;gap:8px;margin-top:16px">${canDel?'<button class="btn danger" id="edDel">Delete</button>':''}<button class="btn" id="edClose" style="flex:1">Close</button></div>`;
   $("modal").classList.add("on");
   $("edClose").onclick=()=>$("modal").classList.remove("on");
-  if(canDel)$("edDel").onclick=async()=>{ if(!confirm("Delete this event?"))return; await sb.from("events").delete().eq("id",id); $("modal").classList.remove("on"); toast("Event deleted"); loadCalendar(); };
-  $("modalBox").querySelectorAll("[data-rsvp]").forEach(b=>b.onclick=async()=>{ await sb.from("rsvps").upsert({event_id:id,user_id:me.id,status:b.dataset.rsvp,responded_at:new Date().toISOString()},{onConflict:"event_id,user_id"}); await loadCalendar(); openEventDetail(id); });
+  if(canDel)$("edDel").onclick=async()=>{ if(!confirm("Delete this event?"))return; await sb.from("events").delete().eq("id",id); $("modal").classList.remove("on"); toast("Event deleted"); refreshEventViews(); };
+  $("modalBox").querySelectorAll("[data-editrsvp]").forEach(b=>b.onclick=()=>{const w=b.closest(".rsvpwrap");if(w)w.classList.add("editing");});
+  $("modalBox").querySelectorAll("[data-rsvp]").forEach(b=>b.onclick=async()=>{ await sb.from("rsvps").upsert({event_id:id,user_id:me.id,status:b.dataset.rsvp,responded_at:new Date().toISOString()},{onConflict:"event_id,user_id"}); await fetchEvents(); refreshEventViews(); openEventDetail(id); });
 }
 function wireRsvp(root){
+  root.querySelectorAll("[data-editrsvp]").forEach(b=>b.onclick=()=>{const w=b.closest(".rsvpwrap");if(w)w.classList.add("editing");});
   root.querySelectorAll("[data-rsvp]").forEach(b=>b.onclick=async()=>{
-    const box=b.closest(".rsvp"); const evId=box.dataset.ev;
+    const box=b.closest(".rsvp"); const evId=box.dataset.ev; b.disabled=true;
     await sb.from("rsvps").upsert({event_id:evId,user_id:me.id,status:b.dataset.rsvp,responded_at:new Date().toISOString()},{onConflict:"event_id,user_id"});
-    if($("v-calendar").classList.contains("on"))loadCalendar(); else loadDashboard();
+    refreshEventViews();
   });
   root.querySelectorAll("[data-delev]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Delete this event?"))return;
     await sb.from("events").delete().eq("id",b.dataset.delev);
-    toast("Event deleted");
-    if($("v-calendar").classList.contains("on"))loadCalendar(); else loadDashboard();
+    toast("Event deleted"); refreshEventViews();
   });
 }
 function openAddEvent(){
@@ -481,7 +600,7 @@ function openAddEvent(){
     if(error){$("evErr").textContent=error.message;btn.disabled=false;return;}
     if(scope==='invite'){ await sb.from("event_invites").insert(picked.map(uid=>({event_id:ins.id,user_id:uid}))); await sb.from("notifications").insert(picked.map(uid=>({user_id:uid,kind:'invite',body:`You're invited: ${title}`,link:'calendar'}))); }
     else if(scope==='shared'){ await inviteFamily(title); }
-    $("modal").classList.remove("on"); toast("Event added"); loadCalendar();
+    $("modal").classList.remove("on"); toast("Event added"); loadEvents();
   };
 }
 async function inviteFamily(title){
@@ -752,8 +871,8 @@ $("bell").onclick=async()=>{
 function subscribeAll(){
   try{
     sb.channel("dfa")
-      .on("postgres_changes",{event:"*",schema:"public",table:"events"},()=>{ if($("v-calendar").classList.contains("on"))loadCalendar(); })
-      .on("postgres_changes",{event:"*",schema:"public",table:"rsvps"},()=>{ if($("v-calendar").classList.contains("on"))loadCalendar(); })
+      .on("postgres_changes",{event:"*",schema:"public",table:"events"},()=>refreshEventViews())
+      .on("postgres_changes",{event:"*",schema:"public",table:"rsvps"},()=>refreshEventViews())
       .on("postgres_changes",{event:"*",schema:"public",table:"gallery"},()=>{ if($("v-gallery").classList.contains("on"))renderGallery(); })
       .on("postgres_changes",{event:"*",schema:"public",table:"notifications",filter:`user_id=eq.${me.id}`},()=>loadNotifications())
       .subscribe();
