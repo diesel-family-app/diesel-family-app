@@ -92,6 +92,10 @@
   .adbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
   .aditem{font-size:12px;font-weight:600;padding:4px 10px;border-radius:20px}
   .aditem.bd{background:#fdeef5;color:#c0398a}.aditem.hol{background:#eafaf1;color:#1f8a5b}
+  .aditem.daym{background:#eceff4;color:#49597a;border:0;font:inherit;cursor:pointer}
+  .cell .ev.daym{background:#eceff4;color:#49597a}
+  .event.col.day{background:#f6f8fb}
+  .date.mark{background:#eceff4;color:#49597a}
   .hgrid{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
   .hrow{display:flex;min-height:44px;border-top:1px solid var(--line)}
   .hrow:first-child{border-top:0}
@@ -250,7 +254,7 @@
       <button class="btn go" style="width:100%;margin-top:12px" id="npBtn">Save &amp; continue</button>
     </div>
   </div>
-  <footer>Diesel Family · v1.10 · 7 Dec 2026</footer>
+  <footer>Diesel Family · v1.11 · 7 Dec 2026</footer>
 </div>
 
 <!-- APP -->
@@ -285,7 +289,7 @@
       <section class="view" data-page="themes" id="v-themes"></section>
     </div>
   </div>
-  <footer>Diesel Family · v1.10 · 7 Dec 2026 · built with Claude</footer>
+  <footer>Diesel Family · v1.11 · 7 Dec 2026 · built with Claude</footer>
 </div>
 
 <div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
@@ -463,11 +467,15 @@ function comingSoon(pg,title,desc){
 async function loadDashboard(){
   const hour=new Date().getHours(), hi=hour<12?"Good morning":hour<18?"Good afternoon":"Good evening";
   const name=firstName();
-  const {data:evs}=await sb.from("events").select("*").gte("starts_at",new Date().toISOString()).order("starts_at").limit(1);
+  const nowIso=new Date().toISOString();
+  const {data:evs}=await sb.from("events").select("*").eq("entry_type","event").gte("starts_at",nowIso).order("starts_at").limit(1);
+  const todayMid=new Date(); todayMid.setHours(0,0,0,0);
+  const {data:dys}=await sb.from("events").select("*").eq("entry_type","day").gte("starts_at",todayMid.toISOString()).order("starts_at").limit(4);
   const next=evs&&evs[0];
   let evHtml='<div class="cap">No upcoming events yet.</div>';
-  rsvpMap={}; inviteMap={};
-  if(next){ await loadEventMeta([next.id]); evHtml=eventCard(next); }
+  rsvpMap={}; inviteMap={}; eventImg={};
+  if(next){ await loadEventMeta([next.id]); if(next.image_path){const {data}=await sb.storage.from("events").createSignedUrl(next.image_path,3600); if(data&&data.signedUrl)eventImg[next.id]=data.signedUrl;} evHtml=eventCard(next); }
+  const daysHtml=(dys&&dys.length)?`<div class="card"><h3>📌 Coming days</h3>${dys.map(e=>{const d=new Date(e.starts_at);return `<div class="prow" style="padding:7px 0;border-top:0;cursor:pointer" data-evid="${e.id}"><span style="font-size:13.5px;flex:1">${esc(e.title)}</span><span class="cap">${d.toLocaleString('en',{day:'numeric',month:'short'})}</span></div>`;}).join("")}</div>`:'';
   const {data:todo}=await sb.from("todos").select("*").eq("user_id",me.id).order("created_at",{ascending:false});
   const openT=(todo||[]).filter(t=>!t.done);
   const todoHtml=openT.length
@@ -480,6 +488,7 @@ async function loadDashboard(){
     ${bdBanner}
     <div class="grid" style="margin-top:14px">
       <div class="card wide"><h3>Next up</h3>${evHtml}</div>
+      ${daysHtml}
       <div class="card"><h3>Your household</h3><div class="cap">${esc(households[myProfile.household_id]||"—")}</div></div>
       <div class="card"><h3>Your to-dos <span class="cap" style="font-weight:400">· ${openT.length} open</span></h3>${todoHtml}</div>
     </div>`;
@@ -545,13 +554,15 @@ function renderEvents(){
   const todayKey=dayStartOf(new Date().toISOString());
   const upcoming=calEvents.filter(e=>dayStartOf(e.starts_at)>=todayKey);
   const past=calEvents.filter(e=>dayStartOf(e.starts_at)<todayKey).sort((a,b)=>new Date(b.starts_at)-new Date(a.starts_at));
-  const open=upcoming.filter(e=>!myRsvpOf(e.id)), done=upcoming.filter(e=>myRsvpOf(e.id));
+  const upEvents=upcoming.filter(e=>e.entry_type!=='day'), upDays=upcoming.filter(e=>e.entry_type==='day');
+  const open=upEvents.filter(e=>!myRsvpOf(e.id)), done=upEvents.filter(e=>myRsvpOf(e.id));
   let body="";
   if(!calEvents.length){ body='<div class="empty">No events yet. Add the first one!</div>'; }
   else {
     body+= open.length ? '<div class="psec" style="padding:4px 0 2px">Needs your reply ('+open.length+')</div>'+open.map(eventCard).join("")
                        : '<div class="cap" style="margin:6px 0 2px">You’re all caught up — nothing waiting for a reply. 🎉</div>';
     if(done.length) body+='<div class="psec" style="padding:14px 0 2px">Coming up ('+done.length+')</div>'+done.map(eventCard).join("");
+    if(upDays.length) body+='<div class="psec" style="padding:14px 0 2px">📌 Days &amp; markers ('+upDays.length+')</div>'+upDays.map(eventCard).join("");
     if(past.length) body+=`<details class="pastbox"><summary>Past events (${past.length})</summary>${past.map(pastCard).join("")}</details>`;
   }
   $("v-events").innerHTML=`<div class="phead"><h2>Events</h2><button class="btn go sm" id="addEvBtn">+ Add event</button></div>
@@ -563,7 +574,17 @@ function renderEvents(){
 function myRsvpOf(id){const r=(rsvpMap[id]||[]).find(x=>x.user_id===me.id);return r&&r.status;}
 function rsvpBits(id){const rs=rsvpMap[id]||[];return {g:rs.filter(r=>r.status==='going').map(r=>nameFor(r.user_id)),c:rs.filter(r=>r.status==='cant').map(r=>nameFor(r.user_id))};}
 function scopeBadge(s){return s==='shared'?'<span class="badge">Shared</span>':s==='household'?'<span class="badge soon">Household</span>':'<span class="badge inv">Invite</span>';}
+function dayCard(ev){
+  const d=new Date(ev.starts_at), mon=d.toLocaleString('en',{month:'short'});
+  const canDel=(ev.created_by===me.id)||!!myProfile.is_lender;
+  const banner=eventImg[ev.id]?`<img class="evbanner" src="${eventImg[ev.id]}" alt="" data-evid="${ev.id}">`:'';
+  return `<div class="event col day">${banner}<div class="erow"><div class="date mark"><div class="d">${d.getDate()}</div><div class="m">${mon}</div></div>
+    <div class="info"><div style="display:flex;align-items:flex-start;gap:8px"><div class="t" data-evid="${ev.id}" style="flex:1;cursor:pointer">📌 ${esc(ev.title)} <span class="badge soon">Day</span></div>${canDel?'<button class="tdx" data-delev="'+ev.id+'" title="Delete">✕</button>':''}</div>
+      <div class="l">${d.toLocaleString('en',{weekday:'short',day:'numeric',month:'short'})} · All-day${ev.location?' · '+esc(ev.location):''}</div>
+      <div class="cap">Added by ${esc(nameFor(ev.created_by))}</div></div></div></div>`;
+}
 function eventCard(ev){
+  if(ev.entry_type==='day') return dayCard(ev);
   const d=new Date(ev.starts_at), mon=d.toLocaleString('en',{month:'short'});
   const scope=scopeOf(ev), canDel=(ev.created_by===me.id)||!!myProfile.is_lender, mine=myRsvpOf(ev.id), bits=rsvpBits(ev.id);
   const summ=(bits.g.length||bits.c.length)?`<div class="rsvpsumm">${bits.g.length?'<b>Going:</b> '+esc(bits.g.join(', ')):''}${bits.g.length&&bits.c.length?' &nbsp;·&nbsp; ':''}${bits.c.length?'<b>Can’t:</b> '+esc(bits.c.join(', ')):''}</div>`:'';
@@ -582,7 +603,7 @@ function renderCalMonth(){
   const label=calMonth.toLocaleString('en',{month:'long',year:'numeric'});
   const startDow=(new Date(y,m,1).getDay()+6)%7, days=new Date(y,m+1,0).getDate();
   const byDay={}; const add=(day,html)=>{(byDay[day]=byDay[day]||[]).push(html);};
-  calEvents.forEach(e=>{const d=new Date(e.starts_at); if(d.getFullYear()===y&&d.getMonth()===m)add(d.getDate(),'<div class="ev" data-evid="'+e.id+'" title="'+esc(e.title)+'">'+esc(e.title)+'</div>');});
+  calEvents.forEach(e=>{const d=new Date(e.starts_at); if(d.getFullYear()===y&&d.getMonth()===m){ if(e.entry_type==='day')add(d.getDate(),'<div class="ev daym" data-evid="'+e.id+'" title="'+esc(e.title)+'">📌 '+esc(e.title)+'</div>'); else add(d.getDate(),'<div class="ev" data-evid="'+e.id+'" title="'+esc(e.title)+'">'+esc(e.title)+'</div>'); }});
   allProfiles.forEach(p=>{ if(!p.birthday)return; const pr=String(p.birthday).split("-"); if(+pr[1]-1===m)add(+pr[2],'<div class="ev bd" title="'+esc(p.name)+'’s birthday">🎂 '+esc(p.name)+'</div>'); });
   saHolidays(y).filter(h=>h.m===m).forEach(h=>add(h.d,'<div class="ev hol" title="'+esc(h.name)+'">'+esc(h.name)+'</div>'));
   let cells=''; for(let i=0;i<startDow;i++)cells+='<div class="cell empty"></div>';
@@ -596,8 +617,22 @@ function renderCalMonth(){
   $("cmNext").onclick=()=>{calMonth=new Date(y,m+1,1);renderCalendar();};
   body.querySelectorAll(".cell.click").forEach(c=>c.onclick=()=>openDayView(y,m,+c.dataset.day));
 }
+function openDayDetail(ev){
+  const id=ev.id, d=new Date(ev.starts_at), canDel=(ev.created_by===me.id)||!!myProfile.is_lender;
+  const banner=eventImg[id]?`<img class="evbanner" src="${eventImg[id]}" alt="" style="border-radius:12px;margin:2px 0 12px">`:'';
+  $("modalBox").innerHTML=`${banner}<h2 style="margin-bottom:2px">📌 ${esc(ev.title)}</h2>
+    <div class="cap"><span class="badge soon">Day</span> · ${d.toLocaleString('en',{weekday:'long',day:'numeric',month:'long'})} · All-day${ev.location?' · '+esc(ev.location):''}</div>
+    <div class="cap" style="margin-top:3px">Added by ${esc(nameFor(ev.created_by))}</div>
+    ${canDel?`<label class="editlink" style="display:inline-block;margin-top:14px">${eventImg[id]?'Replace photo':'Add a photo'}<input id="edPhoto" type="file" accept="image/*" hidden></label>`:''}
+    <div style="display:flex;gap:8px;margin-top:16px">${canDel?'<button class="btn danger" id="edDel">Delete</button>':''}<button class="btn" id="edClose" style="flex:1">Close</button></div>`;
+  $("modal").classList.add("on");
+  $("edClose").onclick=()=>$("modal").classList.remove("on");
+  if(canDel)$("edDel").onclick=async()=>{ if(!confirm("Delete this day?"))return; await sb.from("events").delete().eq("id",id); $("modal").classList.remove("on"); toast("Deleted"); refreshEventViews(); };
+  if(canDel&&$("edPhoto"))$("edPhoto").onchange=async e=>{ const f=e.target.files[0]; if(!f)return; const path=`${me.id}/${id}_${Date.now()}_${f.name.replace(/[^a-zA-Z0-9.\-_]/g,"_")}`; const up=await sb.storage.from("events").upload(path,f); if(up.error){alert(up.error.message);return;} await sb.from("events").update({image_path:path}).eq("id",id); toast("Photo added"); await fetchEvents(); refreshEventViews(); openEventDetail(id); };
+}
 function openEventDetail(id){
   const ev=calEvents.find(e=>e.id===id); if(!ev)return;
+  if(ev.entry_type==='day') return openDayDetail(ev);
   const d=new Date(ev.starts_at), bits=rsvpBits(id), mine=myRsvpOf(id), scope=scopeOf(ev), canDel=(ev.created_by===me.id)||!!myProfile.is_lender;
   const ans=mine?`<div class="ansrow"><span class="anstag ${mine==='going'?'go':'no'}">${mine==='going'?'✓ You’re going':'✗ You can’t make it'}</span><button class="editlink" data-editrsvp>Edit</button></div>`:'';
   const banner=eventImg[id]?`<img class="evbanner" src="${eventImg[id]}" alt="" style="border-radius:12px;margin:2px 0 12px">`:'';
@@ -631,10 +666,15 @@ function wireRsvp(root){
 }
 function eventFormFields(idp,dateMode){
   const hh=households[myProfile.household_id]||"my household", others=allProfiles.filter(p=>p.id!==me.id);
-  return `<label class="fld">Title</label><input id="${idp}Title" placeholder="Christmas Lunch">
-    <label class="fld">${dateMode==='time'?'Time':'Date &amp; time'}</label><input id="${idp}When" type="${dateMode==='time'?'time':'datetime-local'}">
+  const whenField = dateMode==='time'
+    ? `<div id="${idp}WhenWrap"><label class="fld">Time</label><input id="${idp}When" type="time"></div><div id="${idp}DayNote" class="cap" style="display:none;margin-top:2px">📌 All-day marker on this day.</div>`
+    : `<div id="${idp}WhenWrap"><label class="fld">Date &amp; time</label><input id="${idp}When" type="datetime-local"></div><div id="${idp}DateWrap" style="display:none"><label class="fld">Date</label><input id="${idp}Date" type="date"></div>`;
+  return `<label class="fld">Type</label>
+    <select id="${idp}Type" class="selfld"><option value="event">Event — people attend &amp; RSVP</option><option value="day">Day — a marker, no RSVP</option></select>
+    <label class="fld">Title</label><input id="${idp}Title" placeholder="Christmas Lunch">
+    ${whenField}
     <label class="fld">Where (optional)</label><input id="${idp}Where">
-    <label class="fld">Invitation photo (optional)</label><input id="${idp}Photo" type="file" accept="image/*">
+    <label class="fld">Photo (optional)</label><input id="${idp}Photo" type="file" accept="image/*">
     <label class="fld">Who's it for?</label>
     <select id="${idp}Scope" class="selfld">
       <option value="shared">Whole family (shared)</option>
@@ -645,27 +685,44 @@ function eventFormFields(idp,dateMode){
     </div>
     <div class="err" id="${idp}Err"></div>`;
 }
+function wireTypeToggle(idp,dateMode){
+  const t=$(idp+"Type"); if(!t)return;
+  const apply=()=>{ const day=t.value==='day';
+    if(dateMode==='time'){ const ww=$(idp+"WhenWrap"),dn=$(idp+"DayNote"); if(ww)ww.style.display=day?'none':''; if(dn)dn.style.display=day?'block':'none'; }
+    else { const ww=$(idp+"WhenWrap"),dw=$(idp+"DateWrap"); if(ww)ww.style.display=day?'none':''; if(dw)dw.style.display=day?'':'none'; }
+  };
+  t.onchange=apply; apply();
+}
 async function saveEventForm(idp,fixedDate){
-  const title=$(idp+"Title").value.trim(), whenVal=$(idp+"When").value;
+  const type=$(idp+"Type").value, title=$(idp+"Title").value.trim();
   if(!title){$(idp+"Err").textContent="Give it a title.";return false;}
   let iso;
-  if(fixedDate){ if(!whenVal){$(idp+"Err").textContent="Pick a time.";return false;} iso=new Date(fixedDate+"T"+whenVal).toISOString(); }
-  else { if(!whenVal){$(idp+"Err").textContent="Pick a date and time.";return false;} iso=new Date(whenVal).toISOString(); }
+  if(type==='day'){
+    const dstr = fixedDate || ($(idp+"Date")?$(idp+"Date").value:"");
+    if(!dstr){$(idp+"Err").textContent="Pick a date.";return false;}
+    iso=new Date(dstr+"T00:00:00").toISOString();
+  } else if(fixedDate){
+    const t=$(idp+"When").value; if(!t){$(idp+"Err").textContent="Pick a time.";return false;} iso=new Date(fixedDate+"T"+t).toISOString();
+  } else {
+    const w=$(idp+"When").value; if(!w){$(idp+"Err").textContent="Pick a date and time.";return false;} iso=new Date(w).toISOString();
+  }
   const scope=$(idp+"Scope").value;
-  let picked=[]; if(scope==='invite'){ picked=[...document.querySelectorAll('.'+idp+'Pk:checked')].map(c=>c.value); if(!picked.length){$(idp+"Err").textContent="Pick at least one person to invite.";return false;} }
-  const row={title,starts_at:iso,location:$(idp+"Where").value.trim()||null,created_by:me.id,household_id:scope==='household'?myProfile.household_id:null};
+  let picked=[]; if(scope==='invite'){ picked=[...document.querySelectorAll('.'+idp+'Pk:checked')].map(c=>c.value); if(!picked.length){$(idp+"Err").textContent="Pick at least one person.";return false;} }
+  const row={title,starts_at:iso,entry_type:type,location:$(idp+"Where").value.trim()||null,created_by:me.id,household_id:scope==='household'?myProfile.household_id:null};
   const {data:ins,error}=await sb.from("events").insert(row).select().single();
   if(error){$(idp+"Err").textContent=error.message;return false;}
   const f=$(idp+"Photo").files[0];
   if(f){ const path=`${me.id}/${ins.id}_${Date.now()}_${f.name.replace(/[^a-zA-Z0-9.\-_]/g,"_")}`; const up=await sb.storage.from("events").upload(path,f); if(!up.error) await sb.from("events").update({image_path:path}).eq("id",ins.id); }
-  if(scope==='invite'){ await sb.from("event_invites").insert(picked.map(uid=>({event_id:ins.id,user_id:uid}))); await sb.from("notifications").insert(picked.map(uid=>({user_id:uid,kind:'invite',body:`You're invited: ${title}`,link:'events'}))); }
-  else if(scope==='shared'){ await inviteFamily(title); }
-  toast("Event added"); return true;
+  const noun=type==='day'?'New on the calendar':"You're invited";
+  if(scope==='invite'){ await sb.from("event_invites").insert(picked.map(uid=>({event_id:ins.id,user_id:uid}))); await sb.from("notifications").insert(picked.map(uid=>({user_id:uid,kind:'invite',body:`${noun}: ${title}`,link:'events'}))); }
+  else if(scope==='shared'){ await inviteFamily(title,noun); }
+  toast(type==='day'?"Day added":"Event added"); return true;
 }
 function openAddEvent(){
   $("modalBox").innerHTML=`<h2>Add an event</h2>${eventFormFields("ev","datetime")}
     <div style="display:flex;gap:8px;margin-top:14px"><button class="btn go" id="evSave">Add</button><button class="btn" id="evCancel">Cancel</button></div>`;
   $("modal").classList.add("on");
+  wireTypeToggle("ev","datetime");
   $("evScope").onchange=()=>{ $("evPeople").style.display=$("evScope").value==='invite'?'block':'none'; };
   $("evCancel").onclick=()=>$("modal").classList.remove("on");
   $("evSave").onclick=async()=>{ const b=$("evSave"); if(b.disabled)return; b.disabled=true; const ok=await saveEventForm("ev"); if(ok){$("modal").classList.remove("on"); loadEvents();} else b.disabled=false; };
@@ -676,17 +733,18 @@ async function openDayView(y,m,d){
   const evs=calEvents.filter(e=>{const x=new Date(e.starts_at);return x.getFullYear()===y&&x.getMonth()===m&&x.getDate()===d;}).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));
   const bdays=allProfiles.filter(p=>{if(!p.birthday)return false;const pr=String(p.birthday).split("-");return +pr[1]-1===m&&+pr[2]===d;});
   const hols=saHolidays(y).filter(h=>h.m===m&&h.d===d);
+  const timed=evs.filter(e=>e.entry_type!=='day'), dayItems=evs.filter(e=>e.entry_type==='day');
   const H0=6,H1=22, byHour={};
-  evs.forEach(e=>{const hr=Math.min(H1,Math.max(H0,new Date(e.starts_at).getHours()));(byHour[hr]=byHour[hr]||[]).push(e);});
+  timed.forEach(e=>{const hr=Math.min(H1,Math.max(H0,new Date(e.starts_at).getHours()));(byHour[hr]=byHour[hr]||[]).push(e);});
   let rows="";
   for(let h=H0;h<=H1;h++){ const lab=((h%12)||12)+(h<12?'am':'pm');
     rows+=`<div class="hrow"><div class="hlab">${lab}</div><div class="hlane">${(byHour[h]||[]).map(e=>{const t=new Date(e.starts_at);return `<button class="hev" data-evid="${e.id}"><b>${t.toLocaleString('en',{hour:'2-digit',minute:'2-digit'})}</b> ${esc(e.title)} ${scopeBadge(scopeOf(e))}</button>`;}).join('')}</div></div>`; }
-  const allday=[...bdays.map(p=>`<span class="aditem bd">🎂 ${esc(p.name)}</span>`),...hols.map(h=>`<span class="aditem hol">${esc(h.name)}</span>`)].join('');
+  const allday=[...dayItems.map(e=>`<button class="aditem daym" data-evid="${e.id}">📌 ${esc(e.title)}</button>`),...bdays.map(p=>`<span class="aditem bd">🎂 ${esc(p.name)}</span>`),...hols.map(h=>`<span class="aditem hol">${esc(h.name)}</span>`)].join('');
   $("v-calendar").innerHTML=`<div class="phead"><button class="btn sm" id="dvBack">‹ Month</button><h2 style="margin:0;font-size:19px">${date.toLocaleString('en',{weekday:'long',day:'numeric',month:'long'})}</h2></div>
     <div class="dvwrap">
       <div class="dvmain">
         ${allday?`<div class="adbar">${allday}</div>`:''}
-        ${evs.length?'':'<div class="cap" style="padding:6px 2px 10px">No events yet on this day — add one on the right.</div>'}
+        ${timed.length?'':'<div class="cap" style="padding:6px 2px 10px">No timed events on this day — add one on the right.</div>'}
         <div class="hgrid">${rows}</div>
       </div>
       <div class="dvside"><div class="lcard"><div class="pad"><div class="lgr-nm" style="margin-bottom:4px">Add event to this day</div>
@@ -695,13 +753,15 @@ async function openDayView(y,m,d){
       </div></div></div>
     </div>`;
   $("dvBack").onclick=()=>renderCalendar();
+  wireTypeToggle("dv","time");
   $("dvScope").onchange=()=>{ $("dvPeople").style.display=$("dvScope").value==='invite'?'block':'none'; };
   $("v-calendar").querySelectorAll("[data-evid]").forEach(x=>x.onclick=()=>openEventDetail(x.dataset.evid));
   $("dvSave").onclick=async()=>{ const b=$("dvSave"); if(b.disabled)return; b.disabled=true; const ok=await saveEventForm("dv",iso); if(ok){ await fetchEvents(); openDayView(y,m,d); } else b.disabled=false; };
 }
-async function inviteFamily(title){
+async function inviteFamily(title,noun){
+  noun=noun||"You're invited";
   const {data:ppl}=await sb.from("profiles").select("id").neq("id",me.id);
-  const rows=(ppl||[]).map(p=>({user_id:p.id,kind:"invite",body:`You're invited: ${title}`,link:"calendar"}));
+  const rows=(ppl||[]).map(p=>({user_id:p.id,kind:"invite",body:`${noun}: ${title}`,link:"events"}));
   if(rows.length) await sb.from("notifications").insert(rows);
 }
 
