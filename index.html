@@ -107,6 +107,11 @@
   .pastbox summary{cursor:pointer;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);padding:12px 2px}
   .pastrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
   .pastthumb{width:34px;height:34px;object-fit:cover;border-radius:7px;cursor:pointer}
+  .evthumb{width:42px;height:42px;object-fit:cover;border-radius:8px;cursor:pointer;flex:none}
+  .evthumb.big{width:74px;height:74px;margin-top:10px;display:block}
+  .lightbox{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;z-index:300;padding:24px;cursor:zoom-out}
+  .lightbox.on{display:flex}
+  .lightbox img{max-width:100%;max-height:100%;border-radius:10px;box-shadow:0 12px 50px rgba(0,0,0,.6)}
   .linklike{background:none;border:0;color:var(--accent);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
   .event{display:flex;gap:13px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--surface2);margin-bottom:10px}
   .date{flex:none;width:52px;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:6px 0}
@@ -254,7 +259,7 @@
       <button class="btn go" style="width:100%;margin-top:12px" id="npBtn">Save &amp; continue</button>
     </div>
   </div>
-  <footer>Diesel Family · v1.11 · 7 Dec 2026</footer>
+  <footer>Diesel Family · v1.12 · 7 Dec 2026</footer>
 </div>
 
 <!-- APP -->
@@ -289,7 +294,7 @@
       <section class="view" data-page="themes" id="v-themes"></section>
     </div>
   </div>
-  <footer>Diesel Family · v1.11 · 7 Dec 2026 · built with Claude</footer>
+  <footer>Diesel Family · v1.12 · 7 Dec 2026 · built with Claude</footer>
 </div>
 
 <div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
@@ -548,7 +553,7 @@ async function loadEvents(){ await fetchEvents(); renderEvents(); }
 function dayStartOf(iso){const x=new Date(iso);x.setHours(0,0,0,0);return x.getTime();}
 function pastCard(ev){
   const d=new Date(ev.starts_at), canDel=(ev.created_by===me.id)||!!myProfile.is_lender, bits=rsvpBits(ev.id);
-  return `<div class="pastrow"><div class="pm-left"><div class="pm-mo">${esc(ev.title)}</div><div class="cap">${d.toLocaleString('en',{weekday:'short',day:'numeric',month:'short'})}${bits.g.length?' · '+bits.g.length+' went':''}</div></div><span class="spacer"></span>${eventImg[ev.id]?'<img class="pastthumb" src="'+eventImg[ev.id]+'" data-evid="'+ev.id+'" alt="">':''}<button class="linklike" data-evid="${ev.id}">View</button>${canDel?'<button class="tdx" data-delev="'+ev.id+'" title="Delete permanently">✕</button>':''}</div>`;
+  return `<div class="pastrow"><div class="pm-left"><div class="pm-mo">${esc(ev.title)}</div><div class="cap">${d.toLocaleString('en',{weekday:'short',day:'numeric',month:'short'})}${bits.g.length?' · '+bits.g.length+' went':''}</div></div><span class="spacer"></span>${eventImg[ev.id]?'<img class="pastthumb" src="'+eventImg[ev.id]+'" data-photo="'+ev.id+'" alt="" title="View photo">':''}<button class="linklike" data-evid="${ev.id}">View</button>${canDel?'<button class="tdx" data-delev="'+ev.id+'" title="Delete permanently">✕</button>':''}</div>`;
 }
 function renderEvents(){
   const todayKey=dayStartOf(new Date().toISOString());
@@ -577,11 +582,11 @@ function scopeBadge(s){return s==='shared'?'<span class="badge">Shared</span>':s
 function dayCard(ev){
   const d=new Date(ev.starts_at), mon=d.toLocaleString('en',{month:'short'});
   const canDel=(ev.created_by===me.id)||!!myProfile.is_lender;
-  const banner=eventImg[ev.id]?`<img class="evbanner" src="${eventImg[ev.id]}" alt="" data-evid="${ev.id}">`:'';
-  return `<div class="event col day">${banner}<div class="erow"><div class="date mark"><div class="d">${d.getDate()}</div><div class="m">${mon}</div></div>
-    <div class="info"><div style="display:flex;align-items:flex-start;gap:8px"><div class="t" data-evid="${ev.id}" style="flex:1;cursor:pointer">📌 ${esc(ev.title)} <span class="badge soon">Day</span></div>${canDel?'<button class="tdx" data-delev="'+ev.id+'" title="Delete">✕</button>':''}</div>
+  const thumb=eventImg[ev.id]?`<img class="evthumb" src="${eventImg[ev.id]}" data-photo="${ev.id}" alt="" title="View photo">`:'';
+  return `<div class="event"><div class="date mark"><div class="d">${d.getDate()}</div><div class="m">${mon}</div></div>
+    <div class="info"><div style="display:flex;align-items:flex-start;gap:8px"><div class="t" data-evid="${ev.id}" style="flex:1;cursor:pointer">📌 ${esc(ev.title)} <span class="badge soon">Day</span></div>${thumb}${canDel?'<button class="tdx" data-delev="'+ev.id+'" title="Delete">✕</button>':''}</div>
       <div class="l">${d.toLocaleString('en',{weekday:'short',day:'numeric',month:'short'})} · All-day${ev.location?' · '+esc(ev.location):''}</div>
-      <div class="cap">Added by ${esc(nameFor(ev.created_by))}</div></div></div></div>`;
+      <div class="cap">Added by ${esc(nameFor(ev.created_by))}</div></div></div>`;
 }
 function eventCard(ev){
   if(ev.entry_type==='day') return dayCard(ev);
@@ -590,12 +595,12 @@ function eventCard(ev){
   const summ=(bits.g.length||bits.c.length)?`<div class="rsvpsumm">${bits.g.length?'<b>Going:</b> '+esc(bits.g.join(', ')):''}${bits.g.length&&bits.c.length?' &nbsp;·&nbsp; ':''}${bits.c.length?'<b>Can’t:</b> '+esc(bits.c.join(', ')):''}</div>`:'';
   const inv=scope==='invite'?`<div class="cap" style="margin-top:3px">Invited: ${esc((inviteMap[ev.id]||[]).map(nameFor).join(', '))}</div>`:'';
   const ans=mine?`<div class="ansrow"><span class="anstag ${mine==='going'?'go':'no'}">${mine==='going'?'✓ You’re going':'✗ You can’t make it'}</span><button class="editlink" data-editrsvp>Edit</button></div>`:'';
-  const banner=eventImg[ev.id]?`<img class="evbanner" src="${eventImg[ev.id]}" alt="" data-evid="${ev.id}">`:'';
-  return `<div class="event col">${banner}<div class="erow"><div class="date"><div class="d">${d.getDate()}</div><div class="m">${mon}</div></div>
-    <div class="info"><div style="display:flex;align-items:flex-start;gap:8px"><div class="t" style="flex:1">${esc(ev.title)} ${scopeBadge(scope)}</div>${canDel?'<button class="tdx" data-delev="'+ev.id+'" title="Delete event">✕</button>':''}</div>
+  const thumb=eventImg[ev.id]?`<img class="evthumb" src="${eventImg[ev.id]}" data-photo="${ev.id}" alt="" title="View photo">`:'';
+  return `<div class="event"><div class="date"><div class="d">${d.getDate()}</div><div class="m">${mon}</div></div>
+    <div class="info"><div style="display:flex;align-items:flex-start;gap:8px"><div class="t" style="flex:1">${esc(ev.title)} ${scopeBadge(scope)}</div>${thumb}${canDel?'<button class="tdx" data-delev="'+ev.id+'" title="Delete event">✕</button>':''}</div>
       <div class="l">${d.toLocaleString('en',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${ev.location?' · '+esc(ev.location):''}</div>
       <div class="cap">Organised by ${esc(nameFor(ev.created_by))}</div>${inv}
-      <div class="rsvpwrap${mine?' answered':''}" data-ev="${ev.id}">${ans}<div class="rsvp" data-ev="${ev.id}"><button class="btn sm go ${mine==='going'?'chosen':''}" data-rsvp="going">I'll be there</button><button class="btn sm ${mine==='cant'?'chosen':''}" data-rsvp="cant">Can't make it</button></div></div>${summ}</div></div></div>`;
+      <div class="rsvpwrap${mine?' answered':''}" data-ev="${ev.id}">${ans}<div class="rsvp" data-ev="${ev.id}"><button class="btn sm go ${mine==='going'?'chosen':''}" data-rsvp="going">I'll be there</button><button class="btn sm ${mine==='cant'?'chosen':''}" data-rsvp="cant">Can't make it</button></div></div>${summ}</div></div>`;
 }
 function renderCalMonth(){
   const body=$("calBody");
@@ -619,14 +624,15 @@ function renderCalMonth(){
 }
 function openDayDetail(ev){
   const id=ev.id, d=new Date(ev.starts_at), canDel=(ev.created_by===me.id)||!!myProfile.is_lender;
-  const banner=eventImg[id]?`<img class="evbanner" src="${eventImg[id]}" alt="" style="border-radius:12px;margin:2px 0 12px">`:'';
-  $("modalBox").innerHTML=`${banner}<h2 style="margin-bottom:2px">📌 ${esc(ev.title)}</h2>
+  $("modalBox").innerHTML=`<h2 style="margin-bottom:2px">📌 ${esc(ev.title)}</h2>
     <div class="cap"><span class="badge soon">Day</span> · ${d.toLocaleString('en',{weekday:'long',day:'numeric',month:'long'})} · All-day${ev.location?' · '+esc(ev.location):''}</div>
     <div class="cap" style="margin-top:3px">Added by ${esc(nameFor(ev.created_by))}</div>
+    ${eventImg[id]?`<img class="evthumb big" src="${eventImg[id]}" data-photo="${id}" alt="" title="View photo">`:''}
     ${canDel?`<label class="editlink" style="display:inline-block;margin-top:14px">${eventImg[id]?'Replace photo':'Add a photo'}<input id="edPhoto" type="file" accept="image/*" hidden></label>`:''}
     <div style="display:flex;gap:8px;margin-top:16px">${canDel?'<button class="btn danger" id="edDel">Delete</button>':''}<button class="btn" id="edClose" style="flex:1">Close</button></div>`;
   $("modal").classList.add("on");
   $("edClose").onclick=()=>$("modal").classList.remove("on");
+  $("modalBox").querySelectorAll("[data-photo]").forEach(b=>b.onclick=()=>openPhoto(eventImg[b.dataset.photo]));
   if(canDel)$("edDel").onclick=async()=>{ if(!confirm("Delete this day?"))return; await sb.from("events").delete().eq("id",id); $("modal").classList.remove("on"); toast("Deleted"); refreshEventViews(); };
   if(canDel&&$("edPhoto"))$("edPhoto").onchange=async e=>{ const f=e.target.files[0]; if(!f)return; const path=`${me.id}/${id}_${Date.now()}_${f.name.replace(/[^a-zA-Z0-9.\-_]/g,"_")}`; const up=await sb.storage.from("events").upload(path,f); if(up.error){alert(up.error.message);return;} await sb.from("events").update({image_path:path}).eq("id",id); toast("Photo added"); await fetchEvents(); refreshEventViews(); openEventDetail(id); };
 }
@@ -635,9 +641,9 @@ function openEventDetail(id){
   if(ev.entry_type==='day') return openDayDetail(ev);
   const d=new Date(ev.starts_at), bits=rsvpBits(id), mine=myRsvpOf(id), scope=scopeOf(ev), canDel=(ev.created_by===me.id)||!!myProfile.is_lender;
   const ans=mine?`<div class="ansrow"><span class="anstag ${mine==='going'?'go':'no'}">${mine==='going'?'✓ You’re going':'✗ You can’t make it'}</span><button class="editlink" data-editrsvp>Edit</button></div>`:'';
-  const banner=eventImg[id]?`<img class="evbanner" src="${eventImg[id]}" alt="" style="border-radius:12px;margin:2px 0 12px">`:'';
-  $("modalBox").innerHTML=`${banner}<h2 style="margin-bottom:2px">${esc(ev.title)}</h2><div class="cap">${scopeBadge(scope)} · ${d.toLocaleString('en',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}${ev.location?' · '+esc(ev.location):''}</div>
+  $("modalBox").innerHTML=`<h2 style="margin-bottom:2px">${esc(ev.title)}</h2><div class="cap">${scopeBadge(scope)} · ${d.toLocaleString('en',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}${ev.location?' · '+esc(ev.location):''}</div>
     <div class="cap" style="margin-top:3px">Organised by ${esc(nameFor(ev.created_by))}</div>
+    ${eventImg[id]?`<img class="evthumb big" src="${eventImg[id]}" data-photo="${id}" alt="" title="View photo">`:''}
     ${scope==='invite'?'<div class="cap" style="margin-top:6px">Invited: '+esc((inviteMap[id]||[]).map(nameFor).join(', '))+'</div>':''}
     <div class="rsvpwrap${mine?' answered':''}" data-ev="${id}" style="margin-top:12px">${ans}<div class="rsvp" data-ev="${id}"><button class="btn sm go ${mine==='going'?'chosen':''}" data-rsvp="going">I'll be there</button><button class="btn sm ${mine==='cant'?'chosen':''}" data-rsvp="cant">Can't make it</button></div></div>
     ${(bits.g.length||bits.c.length)?'<div class="rsvpsumm" style="margin-top:10px">'+(bits.g.length?'<b>Going:</b> '+esc(bits.g.join(', ')):'')+(bits.g.length&&bits.c.length?'<br>':'')+(bits.c.length?'<b>Can’t:</b> '+esc(bits.c.join(', ')):'')+'</div>':''}
@@ -647,10 +653,20 @@ function openEventDetail(id){
   $("edClose").onclick=()=>$("modal").classList.remove("on");
   if(canDel)$("edDel").onclick=async()=>{ if(!confirm("Delete this event?"))return; await sb.from("events").delete().eq("id",id); $("modal").classList.remove("on"); toast("Event deleted"); refreshEventViews(); };
   if(canDel&&$("edPhoto"))$("edPhoto").onchange=async e=>{ const f=e.target.files[0]; if(!f)return; const path=`${me.id}/${id}_${Date.now()}_${f.name.replace(/[^a-zA-Z0-9.\-_]/g,"_")}`; const up=await sb.storage.from("events").upload(path,f); if(up.error){alert(up.error.message);return;} await sb.from("events").update({image_path:path}).eq("id",id); toast("Photo added"); await fetchEvents(); refreshEventViews(); openEventDetail(id); };
+  $("modalBox").querySelectorAll("[data-photo]").forEach(b=>b.onclick=()=>openPhoto(eventImg[b.dataset.photo]));
   $("modalBox").querySelectorAll("[data-editrsvp]").forEach(b=>b.onclick=()=>{const w=b.closest(".rsvpwrap");if(w)w.classList.add("editing");});
   $("modalBox").querySelectorAll("[data-rsvp]").forEach(b=>b.onclick=async()=>{ await sb.from("rsvps").upsert({event_id:id,user_id:me.id,status:b.dataset.rsvp,responded_at:new Date().toISOString()},{onConflict:"event_id,user_id"}); await fetchEvents(); refreshEventViews(); openEventDetail(id); });
 }
+function openPhoto(url){
+  if(!url)return;
+  let o=$("lightbox");
+  if(!o){ o=document.createElement("div"); o.id="lightbox"; o.className="lightbox"; document.body.appendChild(o); }
+  o.innerHTML=`<img src="${url}" alt="">`;
+  o.classList.add("on");
+  o.onclick=()=>o.classList.remove("on");
+}
 function wireRsvp(root){
+  root.querySelectorAll("[data-photo]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); openPhoto(eventImg[b.dataset.photo]); });
   root.querySelectorAll("[data-evid]").forEach(b=>b.onclick=()=>openEventDetail(b.dataset.evid));
   root.querySelectorAll("[data-editrsvp]").forEach(b=>b.onclick=()=>{const w=b.closest(".rsvpwrap");if(w)w.classList.add("editing");});
   root.querySelectorAll("[data-rsvp]").forEach(b=>b.onclick=async()=>{
